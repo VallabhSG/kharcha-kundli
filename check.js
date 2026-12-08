@@ -28,6 +28,13 @@ test('SAMPLE_STATS passes every "Shows when" gate of the 10 cards', () => {
   assert.strictEqual(s.weekday.reduce((a, b) => a + b), s.count);
   assert.strictEqual(Object.values(s.kinds).reduce((a, b) => a + b), s.count);
   assert.strictEqual(s.first.min, s.firstDate.getMinutes());
+  for (const x of [s, SAMPLE_STATS_ALT]) { // E1i forecast data
+    assert.strictEqual(x.monthly.length, 12);
+    assert.strictEqual(x.monthly.reduce((a, b) => a + b), x.total);
+    assert.ok(x.trends.length >= 3 && x.trends.length <= 6);
+    assert.deepStrictEqual(x.trends.map((t) => Math.abs(t.change)), x.trends.map((t) => Math.abs(t.change)).sort((a, b) => b - a));
+    x.trends.forEach((t) => assert.strictEqual(t.dir, t.change >= 0.15 ? 'up' : t.change <= -0.15 ? 'down' : 'flat'));
+  }
   assert.ok(s.impulse >= s.late.amt && s.impulseCount >= s.late.count); // end screen
   // D2 fields stay consistent with the rest
   assert.strictEqual(s.hourly.length, 24);
@@ -701,6 +708,9 @@ const YEAR_STATS = {
   weekday: [3, 3, 1, 3, 2, 0, 0],
   kinds: { food: 2, quick: 2, shop: 0, ride: 1, travel: 0, sub: 0, bill: 0, rent: 0, person: 6, other: 1 }, // other: the kirana store
   median: 375, // 12 amounts: the middle two are 300 and 450
+  //        Jan Feb Mar    Apr    May   Jun  Jul  Aug-Dec
+  monthly: [15, 15, 25020, 25015, 1550, 900, 800, 0, 0, 0, 0, 0],
+  trends: [{ subject: 'people', dir: 'down', change: -0.5 }], // 4 payments to people in Jan-Mar, 2 in Apr-Jun; other subjects have < 6
   type: { clock: 'day', rhythm: 'bursty', circle: 'people', ticket: 'bada', code: 'day-bursty-people-bada' }, // peak 10 AM, 4-day streak, 6/12 to people
   flavor: 'food',
   streak: { days: 4, from: new Date(2026, 4, 10), to: new Date(2026, 4, 13) },
@@ -900,6 +910,27 @@ test('rent: a real cafe paid small amounts stays food; a "sweets" payee with lar
     ...times(3, (i) => tx(`2026-0${i + 1}-20 09:00`, 3500, 'BESCOM', 'bill')), // monthly, large, but a named bill brand
   ]);
   assert.deepStrictEqual([st.kinds.food, st.kinds.rent, st.kinds.bill, st.impulse], [4, 0, 3, 1000]);
+});
+
+test('trends: the last 3 complete months against the 3 before; guards, rent and sensitive payees excluded', () => {
+  const wd = (m, k) => { const out = []; for (let d = 1; out.length <= k; d++) { const x = new Date(2026, m, d); if (x.getDay() % 6) out.push(x); } return out[k]; };
+  const per = (m, n, amt, name, kind = null) => times(n, (i) => tx(at(wd(m, i), '13:00'), amt, name, kind));
+  const list = [];
+  for (const m of [5, 6, 7]) list.push(...per(m, 3, 300, 'Swiggy', 'food'), ...per(m, 6, 150, 'Uber', 'ride'), ...per(m, 2, 900, 'Amazon', 'shop'));
+  for (const m of [8, 9, 10]) list.push(...per(m, 6, 300, 'Swiggy', 'food'), ...per(m, 3, 150, 'Uber', 'ride'), ...per(m, 2, 900, 'Amazon', 'shop'),
+    ...per(m, 3, 80, 'Apollo Pharmacy')); // sensitive, under ₹100: never a "chhutta" subject
+  for (const m of [5, 6, 7, 8, 9, 10]) list.push(...per(m, 1, 12000, 'MEENA IYER')); // rent: never a subject
+  list.push(tx('2026-07-14 13:00', 500, 'Airtel', 'bill'), tx('2026-10-14 13:00', 500, 'Airtel', 'bill'), // 2 bills: under the guard
+    tx('2026-12-03 13:00', 300, 'Swiggy', 'food')); // December is incomplete, so September-November is the recent window
+  const st = buildStats(list);
+  assert.deepStrictEqual(st.trends, [
+    { subject: 'food', dir: 'up', change: 1 }, // 9 -> 18
+    { subject: 'ride', dir: 'down', change: -0.5 }, // 18 -> 9
+    { subject: 'shop', dir: 'flat', change: 0 }, // 6 -> 6
+  ]);
+  assert.strictEqual(st.monthly.reduce((a, b) => a + b), st.total);
+  // data that starts inside the 6-month window gives no trends (a half-empty earlier window isn't growth)
+  assert.deepStrictEqual(buildStats(list.filter((t) => t.date.getMonth() >= 7)).trends, []);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

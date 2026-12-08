@@ -19,6 +19,13 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     weekday: [212, 168, 171, 165, 178, 186, 204], // Sun..Sat
     kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, rent: 12, person: 520, other: 367 },
     median: 118,
+    // rupees per month (December still running); sums to total
+    monthly: [24100, 22850, 26400, 25200, 27900, 28300, 30150, 31800, 29600, 33400, 36700, 26410],
+    trends: [
+      { subject: 'late', dir: 'up', change: 0.8 }, { subject: 'quick', dir: 'up', change: 0.5 },
+      { subject: 'chhutta', dir: 'down', change: -0.3 }, { subject: 'food', dir: 'up', change: 0.25 },
+      { subject: 'people', dir: 'flat', change: 0.05 },
+    ],
     type: { clock: 'night', rhythm: 'steady', circle: 'brands', ticket: 'chhutta', code: 'night-steady-brands-chhutta' },
     flavor: 'food',
     streak: { days: 23, from: new Date(2026, 9, 12), to: new Date(2026, 10, 3) },
@@ -47,6 +54,11 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     weekday: [40, 138, 141, 136, 139, 128, 20],
     kinds: { food: 52, quick: 12, shop: 41, ride: 268, travel: 9, sub: 12, bill: 30, rent: 12, person: 236, other: 70 },
     median: 180,
+    monthly: [15200, 16100, 17350, 16800, 18200, 17900, 19400, 20100, 21300, 22650, 23180, 7000],
+    trends: [
+      { subject: 'ride', dir: 'up', change: 0.4 }, { subject: 'weekend', dir: 'down', change: -0.35 },
+      { subject: 'food', dir: 'down', change: -0.2 }, { subject: 'sub', dir: 'flat', change: 0 },
+    ],
     type: { clock: 'day', rhythm: 'steady', circle: 'brands', ticket: 'bada', code: 'day-steady-brands-bada' },
     flavor: 'ride',
     streak: { days: 61, from: new Date(2026, 7, 3), to: new Date(2026, 9, 2) },
@@ -439,6 +451,29 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     });
   }
 
+  // 2027 Forecast (E1i): payment counts per subject, last 3 complete months against the 3 before.
+  var TREND_SUBJECTS = {
+    food: (t) => t.kind === 'food', quick: (t) => t.kind === 'quick', ride: (t) => t.kind === 'ride', shop: (t) => t.kind === 'shop',
+    sub: (t) => t.kind === 'sub', bill: (t) => t.kind === 'bill', people: (t) => isPerson(t), chhutta: (t) => t.amount < 100,
+    late: (t) => isLate(t), weekend: (t) => t.date.getDay() % 6 === 0,
+  };
+  // ponytail: under ±15% reads as flat; 6 payments across the window is the floor for any subject.
+  var TREND_FLAT = 0.15, TREND_MIN = 6;
+  function trendsOf(out) {
+    var ld = out[out.length - 1].date, endOfMonth = ld.getDate() === new Date(ld.getFullYear(), ld.getMonth() + 1, 0).getDate();
+    var last = ld.getMonth() - (endOfMonth ? 0 : 1); // the last complete month
+    // ponytail: the data must reach back to the window's first month, or a half-empty earlier window would read as growth.
+    if (last - 5 < 0 || out[0].date.getMonth() > last - 5) return [];
+    var pool = out.filter((t) => t.kind !== 'rent' && !SENSITIVE.test(t.name));
+    var cnt = (f, a, b) => pool.filter((t) => f(t) && t.date.getMonth() >= a && t.date.getMonth() <= b).length;
+    return Object.keys(TREND_SUBJECTS).map((subject) => {
+      var f = TREND_SUBJECTS[subject], prev = cnt(f, last - 5, last - 3), recent = cnt(f, last - 2, last);
+      if (prev + recent < TREND_MIN) return null;
+      var change = r2((recent - prev) / Math.max(prev, 1));
+      return { subject, dir: change >= TREND_FLAT ? 'up' : change <= -TREND_FLAT ? 'down' : 'flat', change };
+    }).filter(Boolean).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 6);
+  }
+
   function buildStats(txns) {
     // Dedupe only on equal UPI ref (an app and a bank statement can both carry a payment); timed copies sort first and win.
     // Same-minute repeats without a shared ref are real payments (P3).
@@ -491,6 +526,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       lastDate: out[n - 1].date,
       impulse: sum(impulse),
       impulseCount: impulse.length,
+      monthly: out.reduce((mo, t) => ((mo[t.date.getMonth()] = r2(mo[t.date.getMonth()] + t.amount)), mo), Array(12).fill(0)),
+      trends: trendsOf(out),
     };
     var am = out.map((t) => t.amount).sort((x, y) => x - y), mid = n >> 1;
     s.median = r2(n % 2 ? am[mid] : (am[mid - 1] + am[mid]) / 2);
