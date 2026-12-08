@@ -15,7 +15,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       12400, 20800, 8900, 7400, 8200, 11600, 24580, 30500, 48900, 61240, 13200, 8460],
     late: { amt: 14920, count: 37, food: 10870, quick: 4050 },
     biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15), known: false }, // a business: people never show here
-    first: { hour: 8, min: 12, name: 'Ramesh' }, // 1 Jan, 8:12 AM chai
+    first: { hour: 8, min: 12, name: 'Ramesh', known: false, person: true }, // 1 Jan, 8:12 AM chai
     weekday: [212, 168, 171, 165, 178, 186, 204], // Sun..Sat
     kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, rent: 12, person: 520, other: 367 },
     median: 118,
@@ -50,7 +50,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       11380, 9650, 5120, 4380, 6910, 14260, 26940, 22150, 13480, 6820, 640, 0],
     late: { amt: 640, count: 2, food: 640, quick: 0 },
     biggest: { name: 'IRCTC', amount: 4860, date: new Date(2026, 9, 18, 7, 42), known: true },
-    first: { hour: 7, min: 48, name: 'Uber' },
+    first: { hour: 7, min: 48, name: 'Uber', known: true, person: false },
     weekday: [40, 138, 141, 136, 139, 128, 20],
     kinds: { food: 52, quick: 12, shop: 41, ride: 268, travel: 9, sub: 12, bill: 30, rent: 12, person: 236, other: 70 },
     median: 180,
@@ -335,6 +335,9 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     else kind = hint(name) || (local && (VPA_HINTS.find((h) => h[0].test(local.toLowerCase())) || [])[1]) || null;
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
     if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa) || VPA_BIZ.test(local.toLowerCase())) row.t.merchant = true; // a business even when its name looks like a person's
+    // banks cut names short ("APOLLO P"); the VPA keeps the word. Digits go first, so "rahul11@" isn't a fantasy app.
+    if (local && SENSITIVE.test(local.replace(/\d+/g, ' '))) row.t.sensitive = true;
+    row.cut = brand ? 0 : (name || '').length;
     return row;
   }
 
@@ -426,6 +429,23 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       else if (above && NARR_LED.test(line)) carried.push(line); // top half of the first row
     });
     flush();
+    // A one-word name exactly at the statement's name-column width (3+ distinct names hit it) was cut mid-name: a business
+    // (known: false), never a person's first name on cards 1 and 4.
+    // ponytail: a person whose first name alone fills the column ("SRINIVAS") reads as a business too.
+    // ponytail: stems of sensitive words and brands that aren't also common names or words ("Narayana", "Manipal" and
+    // "Metropolis" are left out); a cut-off shorter than 5 letters never counts.
+    var SENS_STEMS = ['hospital', 'clinic', 'diagnostic', 'pharmacy', 'medical', 'healthcare', 'insurance', 'finance', 'finserv', 'speciality',
+      'thyrocare', 'practo', 'redcliffe', 'medanta', 'fortis', 'netmeds', 'truemeds', 'medibuddy', 'pharmeasy', 'kreditbee',
+      'moneyview', 'lendingkart', 'kissht', 'policybazaar', 'rummy', 'casino', 'liquor', 'tavern', 'madhushala'];
+    var W = Math.max(0, ...rows.map((r) => r.cut || 0));
+    if (W >= 6 && new Set(rows.filter((r) => r.cut === W).map((r) => r.t.name)).size >= 3)
+      rows.forEach((r) => {
+        if (r.cut !== W) return;
+        if (!/\s/.test(r.t.name)) r.t.merchant = true;
+        // a sensitive word or brand cut mid-word ("THYROCAR", "SAI PHAR") is still sensitive
+        var last = r.t.name.split(/\s+/).pop().toLowerCase();
+        if (last.length >= 5 && SENS_STEMS.some((w) => w.startsWith(last))) r.t.sensitive = true; // 5+ letters: "METR", "MEDI" are too common
+      });
     // Bank rows with no Dr/Cr marker or code take direction from the balance chain: previous balance ± amount = balance.
     // ponytail: the oldest row has no previous balance, so without a marker it is assumed out.
     // Newest-first (PNB, IOB) when most date steps go backwards; a stray row at either end can't flip it.
@@ -461,7 +481,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     // health: hospitals, clinics, diagnostics, pharmacies, health platforms and chains
     '\\bhospitals?\\b', '\\bhosp(?!itality)', 'clinic', 'medic', 'pharm', 'chemist', 'diagnos', 'pathlab', '\\bpath(?:o|\\s*lab|\\b)', '\\blabs?\\b',
     'nursing', 'dental', 'psych', 'therap', '\\bhealth(?:care)?\\b', '(?:health|medi|eye|skin|ortho|heart|cancer|neuro|mother|baby|child)\\s*care\\b',
-    '\\bcare\\s*(?:health|hospitals?|clinic|insurance)', '\\bapollo\\s*(?:h|ph|cl|di|24)', 'fortis', '\\bmanipal\\b', '\\bmax\\s*(?:health|hosp|super)', 'medanta',
+    '\\bcare\\s*(?:health|hospitals?|clinic|insurance)', '\\bapollo\\s*(?:h|ph|cl|di|24|[pcd]\\b)', 'fortis', '\\bmanipal\\b', '\\bmax\\s*(?:health|hosp|super)', 'medanta',
     'narayana\\s*(?:health|hrudayalaya|hosp|multi)', '\\baster\\s*(?:dm|cmi|rv|medcity|hosp|clinic|pharm)', 'cloud\\s*nine', '\\bkims\\b', 'rainbow\\s*child',
     'motherhood\\s*hosp', 'sankara\\s*nethra', 'aravind\\s*eye', '\\baiims\\b', 'practo', '1mg', 'netmeds', 'truemeds', 'medibuddy', 'medplus', '\\bmfine\\b',
     'thyrocare', 'metropolis', 'redcliffe', 'healthians', '\\bagilus\\b',
@@ -469,23 +489,30 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     'insurance', '\\blic\\b', 'star\\s*health', '\\backo\\b', 'go\\s*digit|digit\\s*(?:general|insurance)', 'policy\\s*bazaar', 'hdfc\\s*ergo', 'icici\\s*lombard',
     'niva\\s*bupa|max\\s*bupa', 'bajaj\\s*allianz', 'tata\\s*aig',
     // loans, EMIs, buy-now-pay-later
-    '\\bloans?\\b', '\\bemi\\b', 'financ', 'finserv', 'bajaj\\s*fin', 'credit', 'kreditbee', 'money\\s*view', 'mpokket', 'lendingkart',
-    'navi\\s*(?:finserv|technolog|loan)', 'sliceit|\\bslice\\s*(?:card|pay)', 'lazy\\s*pay', '\\bsimpl\\b', '\\bfibe\\b|earlysalary', 'kissht', '\\bcashe\\b',
+    '\\bloans?\\b', '\\bemi\\b', 'financ', 'finserv', 'bajaj\\s*fin', '\\bbajaj\\s*fi?\\b', 'credit', 'kreditbee', 'money\\s*view', 'mpokket', 'lendingkart',
+    'navi\\s*(?:finserv|technolog|loan|fin\\b)', 'sliceit|\\bslice\\s*(?:card|pay)', 'lazy\\s*pay', '\\bsimpl\\b', '\\bfibe\\b|earlysalary', 'kissht', '\\bcashe\\b',
     'home\\s*credit', 'paysense', '\\bdhani\\b', 'zestmoney',
     // fantasy sports, betting, gambling
     'dream11', 'my11circle', '\\bmpl\\b', 'winzo', '\\ba23\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b',
     // dating
     'tinder', '\\bbumble\\b', '\\bhinge\\b', '\\baisle\\b', 'truly\\s*madly', '\\bhappn\\b',
     // alcohol ("Coffee Bar", "Juice Bar" are food)
-    '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b',
+    '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b', 'tavern', 'madhushala',
+    // generic (Q5): "Superspeciality"/"Multispeciality" hospitals, fantasy apps named <word>11
+    'speciali', '[a-z]11\\b',
   ].join('|'), 'i');
+  // Food words beat the weak sensitive words (health, lab, wine, bar): "Health Juice Corner" and "Lab Coffee Roasters" are food,
+  // "City Health Clinic" stays hidden because "clinic" remains. A VPA flag (bank rows) also counts.
+  // ponytail: word lists; a "Wine & Dine Bar" with no other cue reads as food.
+  var WEAK = /\b(?:health|labs?|wines?|bar)\b/gi, FOOD_WORD = /\b(?:juice|coffee|caf[eé]|restaurant|dine|dosa|bar-?b-?q|sutta|chai|kitchen|bakery)\b/i;
+  var sens = (t) => !!t.sensitive || (SENSITIVE.test(t.name) && (!FOOD_WORD.test(t.name) || SENSITIVE.test(t.name.replace(WEAK, ' '))));
   var BRAND_NAMES = new Set(BRANDS.map((b) => b[1]));
   // ponytail: people's names don't come camelCased ("SonyLIV") or with a trade suffix ("Bikanerwala"); anything else
   // without a business word, kind or merchant VPA still reads as a person.
   var BIZ_SHAPE = /[a-z][A-Z]|\w(?:wala|vala|walla)\b/;
   var isPerson = (t) => !t.kind && !t.merchant && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !BIZ_SHAPE.test(t.name) &&
-    !SENSITIVE.test(t.name) && !/\d/.test(t.name);
-  var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name) || t.kind === 'rent'; // counts as spending, never named on a card
+    !sens(t) && !/\d/.test(t.name);
+  var unnamed = (t) => masked(t.name) || sens(t) || t.kind === 'rent'; // counts as spending, never named on a card
   var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
   var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
   var isImpulse = (t) => t.kind === 'food' || t.kind === 'quick';
@@ -532,7 +559,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var groups = {}, rent = new Set(), recurring = new Set();
     out.forEach((t) => { var k = t.name.toUpperCase().replace(/\s+/g, ' ').trim(); if (k) (groups[k] = groups[k] || []).push(t); });
     Object.values(groups).forEach((g) => {
-      if ((BRAND_NAMES.has(g[0].name) && g[0].kind && g[0].kind !== 'rent') || SENSITIVE.test(g[0].name) || NOT_RENT.test(g[0].name)) return;
+      if ((BRAND_NAMES.has(g[0].name) && g[0].kind && g[0].kind !== 'rent') || sens(g[0]) || NOT_RENT.test(g[0].name)) return;
       var big = g.filter((t) => t.amount >= RENT_MIN), m = big.length ? median(big.map((t) => t.amount)) : 0;
       var near = big.filter((t) => Math.abs(t.amount - m) <= RENT_SPREAD * m), ym = (t) => t.date.getFullYear() * 12 + t.date.getMonth();
       var months = new Set(near.map(ym)).size, paid = new Set(g.map(ym)).size;
@@ -559,7 +586,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var last = ld.getMonth() - (endOfMonth ? 0 : 1); // the last complete month
     // ponytail: the data must reach back to the window's first month, or a half-empty earlier window would read as growth.
     if (last - 5 < 0 || out[0].date.getMonth() > last - 5) return [];
-    var pool = out.filter((t) => t.kind !== 'rent' && !SENSITIVE.test(t.name));
+    var pool = out.filter((t) => t.kind !== 'rent' && !sens(t));
     var cnt = (f, a, b) => pool.filter((t) => f(t) && t.date.getMonth() >= a && t.date.getMonth() <= b).length;
     return Object.keys(TREND_SUBJECTS).map((subject) => {
       var f = TREND_SUBJECTS[subject], prev = cnt(f, last - 5, last - 3), recent = cnt(f, last - 2, last);
@@ -610,7 +637,9 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       hourly,
       late: { amt: sum(late), count: late.length, food: sum(late.filter((t) => t.kind === 'food')), quick: sum(late.filter((t) => t.kind === 'quick')) },
       biggest: big && { name: big.name, amount: big.amount, date: big.date, known: BRAND_NAMES.has(big.name) }, // known: from the brand map
-      first: { hour: out[0].hour, min: out[0].hour === null ? null : out[0].date.getMinutes(), name: unnamed(out[0]) ? null : shown(out[0]) },
+      // known: the name is from the brand map; person: a person's first name. Card 1 names only these two.
+      first: { hour: out[0].hour, min: out[0].hour === null ? null : out[0].date.getMinutes(), name: unnamed(out[0]) ? null : shown(out[0]),
+        known: !unnamed(out[0]) && BRAND_NAMES.has(out[0].name), person: isPerson(out[0]) },
       weekday: out.reduce((w, t) => (w[t.date.getDay()]++, w), Array(7).fill(0)), // 0 = Sunday
       kinds: out.reduce((k, t) => (k[t.kind || (isPerson(t) ? 'person' : 'other')]++, k),
         { food: 0, quick: 0, shop: 0, ride: 0, travel: 0, sub: 0, bill: 0, rent: 0, person: 0, other: 0 }),

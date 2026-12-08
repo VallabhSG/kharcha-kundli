@@ -704,7 +704,7 @@ const YEAR_STATS = {
   hourly: [0, 0, 0, 300, 200, 0, 0, 0, 65, 0, 50000, 0, 800, 0, 0, 0, 0, 0, 0, 0, 0, 600, 450, 900],
   late: { amt: 750, count: 2, food: 450, quick: 300 },
   biggest: { name: 'Uber', amount: 900, date: new Date(2026, 5, 1, 23, 30), known: true }, // rent to PRIYA is a person: never shown
-  first: { hour: 8, min: 10, name: 'RAMESH' },
+  first: { hour: 8, min: 10, name: 'RAMESH', known: false, person: true },
   //        Sun Mon Tue Wed Thu Fri Sat   (1 Jan 2026 is a Thursday)
   weekday: [3, 3, 1, 3, 2, 0, 0],
   kinds: { food: 2, quick: 2, shop: 0, ride: 1, travel: 0, sub: 0, bill: 0, rent: 0, person: 6, other: 1 }, // other: the kirana store
@@ -771,7 +771,7 @@ test('P4: masked-account payments count but name no card; a masked last-4 matchi
   assert.deepStrictEqual(txns.map((t) => [t.name, t.amount]), [['XXXXXX5678', 25000], ['Swiggy', 300]]);
   const st = buildStats(txns);
   assert.deepStrictEqual([st.count, st.total, st.topSpend.name, st.biggest.name, st.topPerson, st.people, st.first],
-    [2, 25300, 'Swiggy', 'Swiggy', null, 0, { hour: 8, min: 0, name: null }]);
+    [2, 25300, 'Swiggy', 'Swiggy', null, 0, { hour: 8, min: 0, name: null, known: false, person: false }]);
   // older PhonePe CSV: the instrument cell is a bare "XXXXXX7512"
   const csv = [PHONEPE_HEAD,
     T('2025-01-05', '08:56', 'Paid to XXXXXXXX7512', 'T1', '5005xxxx', 'Debit', 'XXXXXX7512', '6514.00'),
@@ -826,7 +826,7 @@ test('streak and deliveryBreak: longest run of payment days (across a month end)
   const s = buildStats(list);
   assert.deepStrictEqual(s.streak, { days: 7, from: new Date(2026, 0, 29), to: new Date(2026, 1, 4) });
   assert.strictEqual(s.deliveryBreak, 41); // 2 Feb -> 15 Mar
-  assert.deepStrictEqual(s.first, { hour: 20, min: 0, name: 'Swiggy' });
+  assert.deepStrictEqual(s.first, { hour: 20, min: 0, name: 'Swiggy', known: true, person: false });
   assert.strictEqual(buildStats(list.slice(1)).deliveryBreak, null); // 9 orders: too few to call it a break
 });
 
@@ -847,7 +847,7 @@ test('spotlight exclusion: sensitive merchants never become topSpend, biggest or
   assert.deepStrictEqual([only.topSpend, only.biggest], [null, null]); // nothing safe to show: card 3 and 8 skip
   // a sensitive first payment keeps its hour but loses its name; no later payment is swapped in
   assert.deepStrictEqual(buildStats([tx('2026-01-01 08:12', 500, 'Apollo Pharmacy'), tx('2026-01-02 09:00', 300, 'Swiggy', 'food')]).first,
-    { hour: 8, min: 12, name: null });
+    { hour: 8, min: 12, name: null, known: false, person: false });
 });
 
 test('privacy: people cut to first name (honorifics dropped), businesses whole; all-person year still has a topSpend', () => {
@@ -1066,6 +1066,57 @@ test('Q4 honest merchant cues for unseen names: camelCase brands, "-wala" shops,
     '02/04/2026 300.00 DR 9200.00 UPI/DR/612345679202/RAMESH SHA/YESB/rameshtraders@ybl',
     '03/04/2026 100.00 DR 9100.00 UPI/DR/612345679203/SUNITA RAO/YESB/sunita.rao@ybl']));
   assert.strictEqual(bs.people, 1); // only Sunita
+});
+
+test('Q5: food words beat weak sensitive words; a sensitive word in the VPA hides a bank-truncated name; new generic words', () => {
+  const st = (name, extra = []) => buildStats([tx('2026-01-01 10:00', 50000, name), tx('2026-01-02 10:00', 300, 'Swiggy', 'food'), ...extra]);
+  const hidden = (name) => { const x = st(name); return x.biggest.name !== name && x.people === 0; };
+  for (const n of ['Health Juice Corner', 'Wine & Dine Family Restaurant', 'Lab Coffee Roasters', 'Chai Sutta Bar', 'Bar-B-Q Nation']) assert.ok(!hidden(n), n);
+  for (const n of ['City Health Clinic', 'Royal Wine Shop', 'Tipsy Tavern', 'Madhushala', 'Sparsh Superspeciality', 'Vision11']) assert.ok(hidden(n), n);
+  // SBI cuts names to 8 characters; the VPA still says pharmacy
+  const t = parseLines(['3 Apr 2026 3 Apr 2026 TO TRANSFER- 900.00 9,100.00', 'UPI/DR/612345679301/APOLLO P', '/YESB/apollopharmacy@hdfcbank/Pay-',
+    '4 Apr 2026 4 Apr 2026 TO TRANSFER- 300.00 8,800.00', 'UPI/DR/612345679302/RAVI KUM', '/YESB/ravi11@okaxis/Pay-']);
+  const b = buildStats(t);
+  assert.deepStrictEqual([b.topSpend.person, b.topSpend.name, b.biggest, b.people, b.first.name], [true, 'RAVI', null, 1, null]); // "ravi11" stays a person
+});
+
+test('Q5: a one-word name cut at the statement\'s own name width is a business (known: false), never a person\'s first name', () => {
+  const row = (d, rrn, who, amt, bal) => [`${d} Apr 2026 ${d} Apr 2026 TO TRANSFER- ${amt} ${bal}`, `UPI/DR/${rrn}/${who}`, '/SBIN/x@oksbi/Pay-'];
+  const t = parseLines([...row(3, '612345679311', 'RAMESH K', '40.00', '9,960.00'), ...row(4, '612345679312', 'SURESH P', '60.00', '9,900.00'),
+    ...row(5, '612345679313', 'NARAYANA', '5,000.00', '4,900.00'), ...row(6, '612345679314', 'GOPAL RA', '20.00', '4,880.00'),
+    ...row(7, '612345679315', 'NARAYANA', '700.00', '4,180.00'), ...row(8, '612345679316', 'RAMESH K', '40.00', '4,140.00')]);
+  const st = buildStats(t);
+  assert.deepStrictEqual([st.people, st.topPerson.name, st.biggest.name, st.biggest.known], [3, 'RAMESH', 'NARAYANA', false]);
+});
+
+test('first.known and first.person: card 1 names only people and known brands', () => {
+  const f = (name, kind = null) => buildStats([tx('2026-01-01 08:05', 100, name, kind), tx('2026-02-01 10:00', 50, 'Swiggy', 'food')]).first;
+  assert.deepStrictEqual(f('Swiggy', 'food'), { hour: 8, min: 5, name: 'Swiggy', known: true, person: false });
+  assert.deepStrictEqual(f('RAVI KUMAR'), { hour: 8, min: 5, name: 'RAVI', known: false, person: true });
+  assert.deepStrictEqual(f('KRISHNA TEXTILES'), { hour: 8, min: 5, name: 'KRISHNA TEXTILES', known: false, person: false }); // unknown business: card 1 skips the name
+  assert.deepStrictEqual([SAMPLE_STATS.first.known, SAMPLE_STATS.first.person, SAMPLE_STATS_ALT.first.known, SAMPLE_STATS_ALT.first.person], [false, true, true, false]);
+});
+
+test('Q5: a cut sensitive word ("THYROCAR", "HOSPITA") is still sensitive; a cut ordinary name is not', () => {
+  const row = (d, rrn, who, amt, bal) => [`${d} Apr 2026 ${d} Apr 2026 TO TRANSFER- ${amt} ${bal}`, `UPI/DR/${rrn}/${who}`, '/SBIN/x@oksbi/Pay-'];
+  const t = parseLines([...row(3, '612345679321', 'RAMESH K', '40.00', '9,960.00'), ...row(4, '612345679322', 'SURESH P', '60.00', '9,900.00'),
+    ...row(5, '612345679323', 'THYROCAR', '5,000.00', '4,900.00'), ...row(6, '612345679324', 'GOPAL RA', '20.00', '4,880.00'),
+    ...row(7, '612345679325', 'SAI HOSP', '3,000.00', '1,880.00'), ...row(8, '612345679326', 'MAHALAXM', '700.00', '1,180.00')]);
+  const st = buildStats(t);
+  assert.deepStrictEqual([st.biggest.name, st.topSpend.name, st.people], ['MAHALAXM', 'MAHALAXM', 3]); // Thyrocare and the hospital stay hidden
+  // short cut-offs that merely start a sensitive word stay visible: PNB's 10-character "KOCHI METR", "APPLE MEDI"
+  const row10 = (d, rrn, who, amt, bal) => `0${d}/04/2026 ${amt} DR ${bal} UPI/DR/${rrn}/${who}/YESB/x@ybl`;
+  const p = buildStats(parseLines([row10(1, '612345679331', 'KOCHI METR', '900.00', '9100.00'), row10(2, '612345679332', 'APPLE MEDI', '500.00', '8600.00'),
+    row10(3, '612345679333', 'RAVI KUMAR', '50.00', '8550.00'), row10(4, '612345679334', 'SITA SHARM', '60.00', '8490.00')]));
+  assert.strictEqual(p.people, 4); // none hidden as sensitive (a 4-letter cut-off would hide two of them)
+});
+
+test('Q5: "APOLLO P" (SBI cut of Apollo Pharmacy) is sensitive; "APOLLO T" (tyres) is not', () => {
+  const st = buildStats([tx('2026-01-01 10:00', 900, 'APOLLO P'), tx('2026-01-02 10:00', 800, 'APOLLO T'), tx('2026-01-03 10:00', 50, 'Swiggy', 'food')]);
+  assert.deepStrictEqual([st.first.name, st.people, st.topPerson.name], [null, 1, 'APOLLO']); // only the tyres payee is left as a (person-like) name
+  const b = buildStats([tx('2026-01-01 10:00', 900, 'BAJAJ FI'), tx('2026-01-02 10:00', 800, 'NAVI FIN'), tx('2026-01-03 10:00', 70, 'BAJAJ AUTO'),
+    tx('2026-01-04 10:00', 60, 'NAVI MUMBAI SWEETS'), tx('2026-01-05 10:00', 50, 'RAVI KUMAR')]);
+  assert.deepStrictEqual([b.first.name, b.people], [null, 3]); // Bajaj Finance and Navi Finserv cut short stay hidden; Bajaj Auto, Navi Mumbai, Ravi visible
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
