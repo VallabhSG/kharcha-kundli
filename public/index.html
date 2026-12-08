@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-e12amBJQoojQdTwPkYxa/PMcly+w74ZUMKyNejvtmO8='; style-src 'sha256-6lcTBg+9gob47rqTozbRuFzemRMBfGL5JqCvohefPwQ='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-d6wM4ZfxX6P+oPeJghXkorAqL+sv3QvD1JUGEPQPIp4='; style-src 'sha256-LQpOA90NuZXIuyrVf/lvd1Z9O+t+JFMm/WxAwwR0+TI='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -122,7 +122,6 @@ footer p{margin:0 0 4px}
 .paused .progress .now i,.hold .progress .now i,.away .progress .now i{animation-play-state:paused}
 /* card 9's 5 s timer starts only after its reveal; slot 11's segment is dotted while sealed */
 .revealing .progress .now i,.guessing .progress .now i{animation:none}
-#nudge{bottom:16px;white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center}
 .chip{position:absolute;top:28px;left:12px;min-height:36px;padding:0 14px;border-radius:999px;border:2px solid var(--doodh);background:rgb(15 27 54/.7);color:var(--doodh);font:800 14px/1 var(--fm);cursor:pointer}
 .chip[aria-pressed=true]{background:var(--doodh);color:var(--chai);--focus:var(--chai)}
 .guess{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);display:grid;gap:10px;padding:20px;border-radius:16px;background:var(--doodh);color:var(--chai);--focus:var(--chai);text-align:center;box-shadow:0 8px 24px rgb(0 0 0/.3)}
@@ -131,10 +130,14 @@ footer p{margin:0 0 4px}
 .guess-opts{display:grid;gap:8px}
 .guess-opts .btn{min-height:44px;font-size:18px}
 .progress .sealed{background:repeating-linear-gradient(90deg,rgb(255 245 225/.7) 0 2px,transparent 2px 6px)}
-.toasts{position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 24px),420px);z-index:5;display:grid;gap:8px}
-.toast{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:0;padding:10px 14px;border-radius:12px;background:var(--doodh);color:var(--chai);font:800 14px/1.35 var(--fm);--focus:var(--chai)}
-.toast span{flex:1;min-width:12em}
-.toast .link{font-size:14px}
+/* design.md D8 toast: one slot; in the stage on phones, under the rail's Share link on desktop, at the bottom on the end screen */
+.toast{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;margin:0;padding:8px 12px;border-radius:12px;background:rgb(15 27 54/.92);color:var(--doodh);font:800 14px/20px var(--fm);visibility:hidden;opacity:0;transition:opacity .15s,visibility .15s;cursor:pointer;z-index:5}
+.toast.on{visibility:visible;opacity:1}
+.toast span{flex:1;min-width:10em}
+.toast .link{font-size:14px;color:var(--doodh)}
+.stage .toast{position:absolute;left:12px;right:12px;bottom:10px}
+dialog>.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(calc(100% - 24px),420px)}
+
 @keyframes fill{to{transform:none}}
 .tap{position:absolute;top:64px;bottom:0;border:0;background:transparent;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .tap.prev{left:0;width:30%}
@@ -237,7 +240,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
 .line{font-size:24px;line-height:36px;max-width:22em;margin-bottom:32px}
 .fc-row{margin-bottom:32px}
 .fc-row canvas{width:96px;height:171px}
-.toasts{bottom:32px}
+.rail .toast{max-width:280px}
 .wait{padding:40px}
 .wait>*+*{margin-top:20px}
 .wait .panel-title{font-size:36px;line-height:42px}
@@ -372,8 +375,6 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <button class="tap prev" type="button" data-act="prev" aria-label="Previous card"></button>
     <button class="tap next" type="button" data-act="next" aria-label="Next card"></button>
     <p class="hint ph" id="hint">Tap right for next, hold to pause</p>
-    <p class="hint" id="narr" aria-hidden="true" hidden></p>
-    <p class="hint" id="nudge" hidden>Share or download any card for the full forecast.</p>
     <button class="chip" type="button" data-act="hidename" id="hide-name" aria-pressed="false" hidden>Hide name</button>
     <div class="guess" id="guess" hidden><p class="small">Quick guess first</p><p class="guess-q">How many UPI payments did you make this year?</p><div class="guess-opts" id="guess-opts"></div><button class="link" type="button" data-act="skipguess">Skip the guess</button></div>
   </div>
@@ -383,6 +384,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
   <aside class="rail dk" aria-label="Card actions">
     <div class="rail-row"><p id="count">Card 1 of 8</p><button class="btn secondary auto sm" type="button" data-act="pause"><svg class="i i-pause" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="i i-play" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z"/></svg><span>Pause</span></button></div>
     <h2 id="rail-title">Intro</h2>
+    <p class="small" id="rail-note" hidden></p>
     <button class="btn primary" type="button" data-act="save"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Download card</button>
     <button class="btn secondary" type="button" data-act="all"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8l4 4 4-4M4 16h16M6 20h12"/></svg><span class="all-label" aria-live="polite">Download all cards</span></button>
     <p class="small" id="all-note" hidden>Your browser may ask to allow multiple downloads.</p>
@@ -396,7 +398,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
   </div>
   <p class="vh" aria-live="polite" id="card-live"></p>
 </div>
-<div class="toasts" id="toasts" role="status"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-text"></span><button class="link" type="button" id="toast-btn" hidden></button></div>
 <section class="end" id="end" hidden>
   <div class="end-top"><span class="brand dk"><svg width="32" height="32" viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF8A1F"><circle cx="22" cy="14" r="5"/><circle cx="19.7" cy="19.7" r="5"/><circle cx="14" cy="22" r="5"/><circle cx="8.3" cy="19.7" r="5"/><circle cx="6" cy="14" r="5"/><circle cx="8.3" cy="8.3" r="5"/><circle cx="14" cy="6" r="5"/><circle cx="19.7" cy="8.3" r="5"/></g><circle cx="14" cy="14" r="4.5" fill="#FFF5E1"/></svg>Kharcha Kundli</span><button class="icon-btn" type="button" data-act="close" aria-label="Close"><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="end-body">
@@ -532,8 +534,11 @@ const MOTIF = {'day-steady': 'scallops', 'day-bursty': 'chevrons', 'night-steady
 const typeOf = s => s.type || {clock: 'day', rhythm: 'steady', circle: 'brands', ticket: 'bada', code: 'day-steady-brands-bada'};
 let theme = [K.mor, 'scallops'], owner = '';
 // E2h: a name the brand map doesn't know (card 10), or one the person hid (cards 3 and 8), becomes a neutral label.
-// ponytail: copy.md has no per-kind labels yet; growth can add them here.
-const kindLabel = (kind, person) => person ? 'Someone you know' : kind === 'shop' ? 'Your go-to shop' : 'A local favourite';
+// copy.md "Kind labels": sentence case at the start of a line; low() for mid-sentence.
+const KIND_LABEL = {food: 'Your favourite kitchen', quick: 'Your 10-minute store', ride: 'Your daily ride', shop: 'Your favourite shop',
+  sub: 'Your favourite app', bill: 'A monthly bill', travel: 'Your getaways'};
+const kindLabel = (kind, person) => person ? 'One of your people' : KIND_LABEL[kind] || 'A local favourite';
+const low = t => t[0].toLowerCase() + t.slice(1);
 const hideName = {}; // card number -> true while "Hide name" is on; page memory only // set by paint() before every draw; owner is the optional typed first name, memory only
 const JHALAR = new Path2D('M0 0H1080V96' + Array.from({length: 18}, (_, i) => `A30 30 0 0 1 ${1020 - 60 * i} 96`).join('') + 'Z');
 // The top band: 18 motifs every 60px in the band colour, then the band rect over them. Everything stays above y 200.
@@ -825,7 +830,7 @@ const CARDS = [
   }},
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
     // travel, bill and a null-kind business take the chai conversion (copy.md); any other kind (rent, or one added later) gets none.
-    const t = s.topSpend, person = !!t.person, name = hideName[3] ? kindLabel(t.kind, person) : nice(t.name), kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
+    const t = s.topSpend, person = !!t.person, name = hideName[3] ? kindLabel(t.kind, person) : nice(t.name), mid = hideName[3] ? low(name) : name, kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
     const [price, unit, basis, kicker] = CONV[kind] || [Infinity], units = person ? 0 : Math.floor(t.amt / price);
     const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' ? ['ride', 'rides'] : ['payment', 'payments'];
     const count = plural(t.count, ...word);
@@ -837,7 +842,7 @@ const CARDS = [
     if (person) {
       quip(c, 'That’s a lot of cutting chai together.', 800, K.doodh);
       glyph3(c, ICON3.person);
-      return `Your #1 spot: ${name}. ${plural(t.count, 'payment', 'payments')}. That’s a lot of cutting chai together.`;
+      return `Your #1 spot: ${mid}. ${plural(t.count, 'payment', 'payments')}. That’s a lot of cutting chai together.`;
     }
     text(c, `${inr(t.amt)} in all`, {x: 96, y: 800, f: F.M5, size: 54, min: 42, color: K.doodh});
     if (units >= 2) {
@@ -846,7 +851,7 @@ const CARDS = [
       text(c, unit, {x: 384, y: 1200, f: F.M8, size: 54, lines: 2, step: 63, balance: true, width: 600, color: K.doodh});
       text(c, basis, {x: 96, y: 1400, f: F.M5, size: 42, color: K.doodh});
     }
-    return `Your #1 spot: ${count} to ${name}. ${units >= 2 ? kicker(inr(t.amt), num(units)) : inr(t.amt) + ' in all.'}`;
+    return `Your #1 spot: ${count} to ${mid}. ${units >= 2 ? kicker(inr(t.amt), num(units)) : inr(t.amt) + ' in all.'}`;
   }},
   {n: 4, slug: 'loyal', name: 'Most loyal', when: s => s.topPerson && s.topPerson.count >= 3, draw(c, s) {
     const p = s.topPerson, name = nice(p.name), per = Math.ceil(p.count / 154), dots = Math.ceil(p.count / per);
@@ -924,7 +929,7 @@ const CARDS = [
     return `${num(k.days)} days in a row with a UPI payment. ${kicker}${br >= 3 ? ` Your longest break from delivery apps lasted ${br} days.` : ''} ${hook}`.trim();
   }},
   {n: 8, slug: 'biggest', name: 'Biggest payment', when: s => s.biggest, draw(c, s) {
-    const b = s.biggest, name = hideName[8] ? kindLabel() : nice(b.name);
+    const b = s.biggest, name = hideName[8] ? kindLabel(b.kind) : nice(b.name);
     const teeth = (y, d) => { let p = `M120 ${y}`; for (let x = 120; x <= 920; x += 40) p += `L${x + 20} ${y + d}L${x + 40} ${y}`; return new Path2D(p + 'Z'); };
     base(c, K.rani, K.genda, K.genda, K.doodh);
     lead(c, 'Your biggest payment was', K.doodh);
@@ -940,55 +945,62 @@ const CARDS = [
     c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 104, 0, 2 * Math.PI); c.stroke();
     c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 88, 0, 2 * Math.PI); c.stroke();
     c.fillStyle = K.rani; c.font = F.Y(72); c.textAlign = 'center'; c.fillText('Paid', 0, 24); c.restore();
-    return `Your biggest payment was ${inr(b.amount)}. To ${name}${b.date ? ', on ' + dm(b.date) : ''}. Big moves only.`;
+    return `Your biggest payment was ${inr(b.amount)}. To ${hideName[8] ? low(name) : name}${b.date ? ', on ' + dm(b.date) : ''}. Big moves only.`;
   }},
   {n: 9, slug: 'persona', name: 'Personality', draw(c, s, t = Infinity) {
-    // The kundli reveal (design.md D7): each part eases in over its own window; at t >= 2600 this is the final frame.
+    // design.md D8 (final layout) with D7's reveal: each part eases in over its own window; t >= 2600 is the final frame.
+    // One idea per band: the rarity line, the type's reveal lines and the match reason live in note() (aria-label, desktop rail).
     const P = (start, dur) => { const p = Math.min(1, Math.max(0, (t - start) / dur)); return 1 - (1 - p) ** 3; };
     const ty = typeOf(s), code = TYPES[ty.code] ? ty.code : 'day-steady-brands-bada', [name, r1, r2] = TYPES[code], [match, why] = MATCH[code];
     const mod = FLAVOR[s.flavor] ? FLAVOR[s.flavor][1] : '', traits = `${ty.clock[0].toUpperCase() + ty.clock.slice(1)}, ${ty.rhythm}, ${ty.circle}, ${ty.ticket}`;
-    const rare = BADGE[s.flavor] ? '1 of 16 spending types, in 1 of 7 flavours.' : '1 of 16 spending types.';
+    const [phrase, mname] = match.split(': '), flip = {...ty, clock: ty.clock === 'day' ? 'night' : 'day'};
+    flip.code = `${flip.clock}-${ty.rhythm}-${ty.circle}-${ty.ticket}`;
     base(c, K.genda, K.rani, K.rani, K.chai);
     lead(c, 'Your kharcha kundli says you’re', K.chai, true);
-    // The square is 440 (design.md mocked 600) so the best-match lines fit above the footer.
-    c.globalAlpha = P(0, 200); c.fillStyle = K.doodh; c.fillRect(320, 380, 440, 440); c.globalAlpha = 1;
+    c.globalAlpha = P(0, 200); c.fillStyle = K.doodh; c.fillRect(280, 380, 520, 520); c.globalAlpha = 1;
     c.strokeStyle = theme[0]; c.lineWidth = 8; c.lineJoin = 'round';
-    c.setLineDash([1760, 1760]); c.lineDashOffset = 1760 * (1 - P(0, 400)); c.strokeRect(320, 380, 440, 440);
-    c.setLineDash([1245, 1245]); c.lineDashOffset = 1245 * (1 - P(500, 400)); c.stroke(new Path2D('M540 380L760 600L540 820L320 600Z'));
+    c.setLineDash([2080, 2080]); c.lineDashOffset = 2080 * (1 - P(0, 400)); c.strokeRect(280, 380, 520, 520);
+    c.setLineDash([1471, 1471]); c.lineDashOffset = 1471 * (1 - P(500, 400)); c.stroke(new Path2D('M540 380L800 640L540 900L280 640Z'));
     c.setLineDash([]); c.lineDashOffset = 0;
     const pd = P(250, 400);
-    if (pd > 0) { c.beginPath(); c.moveTo(320, 380); c.lineTo(320 + 440 * pd, 380 + 440 * pd); c.moveTo(760, 380); c.lineTo(760 - 440 * pd, 380 + 440 * pd); c.stroke(); }
+    if (pd > 0) { c.beginPath(); c.moveTo(280, 380); c.lineTo(280 + 520 * pd, 380 + 520 * pd); c.moveTo(800, 380); c.lineTo(800 - 520 * pd, 380 + 520 * pd); c.stroke(); }
     // the spread glyph: one emblem per trait in the four kendra houses, the flavour badge where the diagonals cross
-    const em = (x, y, start, fn) => { const p = P(start, 260); if (!p) return; c.globalAlpha = p; at(c, x, y, 1.61 * (0.6 + 0.4 * p), fn); c.globalAlpha = 1; };
-    em(540, 490, 800, EMBLEM[ty.clock]); em(430, 600, 980, EMBLEM[ty.circle]); em(650, 600, 1160, EMBLEM[ty.ticket]); em(540, 710, 1340, EMBLEM[ty.rhythm]);
+    const em = (x, y, start, fn) => { const p = P(start, 260); if (!p) return; c.globalAlpha = p; at(c, x, y, 1.9 * (0.6 + 0.4 * p), fn); c.globalAlpha = 1; };
+    em(540, 510, 800, EMBLEM[ty.clock]); em(410, 640, 980, EMBLEM[ty.circle]); em(670, 640, 1160, EMBLEM[ty.ticket]); em(540, 770, 1340, EMBLEM[ty.rhythm]);
     const pb = P(1560, 360);
-    if (pb) { c.save(); c.globalAlpha = pb; c.translate(540, 600); c.rotate(rad(-30 * (1 - pb))); c.scale(1.39 * (1.5 - 0.5 * pb), 1.39 * (1.5 - 0.5 * pb)); badge(c, s.flavor); c.restore(); }
-    // The possibilities line sits under the traits rather than at the very bottom: the name, flavour and reveal fill the rest.
+    if (pb) { c.save(); c.globalAlpha = pb; c.translate(540, 640); c.rotate(rad(-30 * (1 - pb))); c.scale(1.6 * (1.5 - 0.5 * pb), 1.6 * (1.5 - 0.5 * pb)); badge(c, s.flavor); c.restore(); }
+    // copy.md's reveal lines, in the traits slot every 480 ms, until the traits fade in over them (on screen only)
     const pt = P(1900, 300), pn = P(2050, 400), pl = P(2300, 300);
+    if (t < 2200) {
+      const lines = ['Drawing your kundli…', hasHours(s) ? 'Reading 24 hours of payments…' : 'Reading a year of payments…', 'Counting your chai stops…', 'Checking your night sky…', 'Placing your planets…'];
+      c.globalAlpha = 1 - pt; text(c, lines[Math.min(4, Math.floor(Math.max(0, t) / 480))], {x: 540, y: 966, f: F.M5, size: 42, color: K.chai, align: 'center'});
+    }
     c.globalAlpha = pt;
-    text(c, traits, {x: 540, y: 882 + 16 * (1 - pt), f: F.M8, size: 42, color: K.chai, align: 'center'});
-    text(c, rare, {x: 540, y: 930 + 16 * (1 - pt), f: F.M5, size: 42, color: K.chai, align: 'center'});
+    text(c, traits, {x: 540, y: 966 + 16 * (1 - pt), f: F.M8, size: 42, color: K.chai, align: 'center'});
     c.globalAlpha = pn;
-    let y = text(c, name, {x: 540, y: 1062 + 24 * (1 - pn), y2: 1024 + 24 * (1 - pn), f: F.Y, size: 144, min: 110, lines: 2, wmax: 96, wmin: 80, color: K.chai, align: 'center'}) - 24 * (1 - pn);
+    text(c, name, {x: 540, y: 1120 + 24 * (1 - pn), y2: 1070 + 24 * (1 - pn), f: F.Y, size: 144, min: 108, lines: 2, wmax: 104, wmin: 84, color: K.chai, align: 'center'});
     c.globalAlpha = pl;
-    if (mod) y = text(c, mod, {x: 540, y: y + 60, f: F.M8, size: 42, color: K.chai, align: 'center'});
-    y = text(c, `${r1} ${r2}`, {x: 540, y: y + 54, f: F.M5, size: 42, lines: 3, step: 48, balance: true, color: K.chai, align: 'center'});
-    // best match, its reason, and the tag prompt in the footer row (right of the domain, which ends at x 464)
-    y = text(c, match, {x: 540, y: y + 66, f: F.M8, size: 42, min: 42, lines: 2, wmax: 42, wmin: 36, step: 48, balance: true, color: K.chai, align: 'center'});
-    text(c, why, {x: 540, y: y + 46, f: F.M5, size: 36, min: 32, color: K.chai, align: 'center'});
-    text(c, 'Know one? Tag them.', {x: 984, y: 1626, f: F.M8, size: 42, min: 32, width: 500, color: K.chai, align: 'right'});
+    if (mod) text(c, mod, {x: 540, y: 1262, f: F.M8, size: 54, min: 42, color: K.chai, align: 'center'});
     c.globalAlpha = 1;
-    return `Your kharcha kundli says you’re ${name}${mod ? ', ' + mod : ''}. ${traits}. ${r1} ${r2} ${rare} ${match}. ${why} Know one? Tag them.`;
+    // the best match: the same type with the clock flipped, glyph in the person's flavour
+    c.fillStyle = K.doodh; rr(c, 120, 1320, 840, 200, 28); c.fill();
+    at(c, 226, 1420, 0.6, cc => compactGlyph(cc, {...s, type: flip}));
+    text(c, phrase, {x: 320, y: 1388, f: F.M5, size: 42, min: 36, width: 610, color: K.chai2});
+    text(c, mname, {x: 320, y: 1476, f: F.Y, size: 72, min: 36, width: 610, color: K.chai}); // D8 says 48; the two longest names need ~40
+    text(c, 'Know one? Tag them.', {x: 984, y: 1626, f: F.M8, size: 42, min: 32, width: 500, color: K.chai, align: 'right'});
+    return `Your kharcha kundli says you’re ${name}${mod ? ', ' + mod : ''}. ${traits}. ${this.note(s)} ${match}. Know one? Tag them.`;
+  }, note(s) {
+    const code = TYPES[typeOf(s).code] ? typeOf(s).code : 'day-steady-brands-bada', [, r1, r2] = TYPES[code];
+    return `${r1} ${r2} ${BADGE[s.flavor] ? '1 of 16 spending types, in 1 of 7 flavours.' : '1 of 16 spending types.'} ${MATCH[code][1]}`;
   }},
   {n: 10, slug: 'kundli', name: 'Kundli summary grid', draw(c, s) {
-    // The year as one South Indian chart. No ₹ and no person's name, by construction; the typed owner name is the user's own.
-    // Rows are 230 (design.md: 250) and the period sits under the head, to make room for the 2027 sneak peek (copy.md G8).
+    // The year as one South Indian chart (design.md D8). No ₹ and no person's name, by construction; the owner name is the user's own.
     const pname = typeName(s), period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate, ' to ') : '', accent = theme[0];
     const head = owner ? `${owner}’s ${s.year} Kharcha Kundli` : `Your ${s.year} Kharcha Kundli`;
-    const G = 400, R = 230, r1 = G + R, r2 = G + 2 * R, r3 = G + 3 * R, G1 = G + 4 * R;
+    const G = 420, R = 220, r1 = G + R, r2 = G + 2 * R, r3 = G + 3 * R, G1 = G + 4 * R;
     base(c, K.haldi, K.sindoor, K.sindoor, K.chai);
     text(c, head, {x: 540, y: 312, f: F.M8, size: 63, min: owner ? 54 : 48, color: K.chai, align: 'center'});
-    if (period) text(c, period, {x: 540, y: 366, f: F.M5, size: 36, color: K.chai, align: 'center'});
+    if (period) text(c, period, {x: 540, y: 372, f: F.M5, size: 42, color: K.chai, align: 'center'});
     c.fillStyle = K.doodh; c.fillRect(318, r1, 444, 2 * R);
     // the lit house follows type.circle: people lights "People paid", brands lights "#1 place"
     if (typeOf(s).circle === 'people') c.fillRect(96, r2, 222, R); else c.fillRect(318, G, 444, R);
@@ -996,20 +1008,19 @@ const CARDS = [
     c.stroke(new Path2D(`M318 ${G}V${G1}M762 ${G}V${G1}M96 ${r1}H984M96 ${r3}H984M96 ${r2}H318M762 ${r2}H984`));
     c.lineWidth = 8; c.strokeRect(96, G, 888, 4 * R);
     for (const [x, y] of [[207, G + R / 2], [873, G + R / 2], [207, r3 + R / 2], [873, r3 + R / 2]]) marigold(c, x, y, 20, 30, 18, K.genda, accent);
-    // The centre house: the rangoli, then the compact glyph and the type's name side by side (the title already carries the year).
-    rangoli(c, 540, r1 + 146, 136, s);
-    at(c, 386, r3 - 100, 0.58, cc => compactGlyph(cc, s));
-    text(c, pname, {x: 466, y: r3 - 90, y2: r3 - 130, f: F.Y, size: 52, min: 36, lines: 3, wmax: 52, wmin: 36, k: 1.05, width: 276, color: K.chai}); // 3 lines so names like "The Wedding Season Banker" never truncate
+    // The centre house: the rangoli and the type's name (card 9 already shows the emblems).
+    rangoli(c, 540, 770, 120, s);
+    text(c, pname, {x: 540, y: 966, y2: 966, f: F.Y, size: 60, min: 44, lines: 2, wmax: 52, wmin: 40, k: 1.05, width: 404, color: K.chai, align: 'center'});
     // A house whose card was gated out, or whose value is null, holds a marigold instead.
     const house = (x0, x1, y0, value, label) => {
       const x = (x0 + x1) / 2, width = x1 - x0 - 32;
       if (value == null) return marigold(c, x, y0 + R / 2, 20, 30, 18, K.genda, accent);
       const wide = x1 - x0 > 300, last = wide
-        ? text(c, value, {x, y: y0 + 104, y2: y0 + 84, f: F.Y, size: 96, min: 64, lines: 2, wmax: 60, wmin: 44, width, color: K.chai, align: 'center'})
-        : text(c, value, {x, y: y0 + 104, f: F.Y, size: 84, min: 48, width, color: K.chai, align: 'center'});
-      text(c, label, {x, y: last > y0 + 104 ? last + 52 : y0 + 164, f: F.M5, size: 42, lines: 2, step: 44, balance: true, width, color: K.chai, align: 'center'});
+        ? text(c, value, {x, y: y0 + 102, y2: y0 + 84, f: F.Y, size: 96, min: 64, lines: 2, wmax: 56, wmin: 44, width, color: K.chai, align: 'center'})
+        : text(c, value, {x, y: y0 + 102, f: F.Y, size: 84, min: 48, width, color: K.chai, align: 'center'});
+      text(c, label, {x, y: Math.max(y0 + 156, last + 48), f: F.M5, size: 42, lines: 2, step: 44, balance: true, width, color: K.chai, align: 'center'});
     };
-    // E2h: the #1 place is named only when the brand map knows it (a missing `known` counts as false); else a neutral label.
+    // The #1 place is named only when the brand map knows it (a missing `known` counts as false); else copy's kind label.
     const t = s.topSpend, top = t && !t.person ? (t.known ? cut(nice(t.name)) : kindLabel(t.kind)) : null;
     const streak = s.streak && s.streak.days >= 3 ? plural(s.streak.days, 'day', 'days') : null;
     const peak = s.peakHour != null ? hr(s.peakHour, ' ') : null;
@@ -1021,16 +1032,15 @@ const CARDS = [
     house(762, 984, r1, peak, 'Peak hour');
     house(96, 318, r2, people, 'People paid');
     house(762, 984, r2, late, 'After 10 PM');
-    // The 2027 sneak peek: the forecast's first line, free. The unlock nudge stays in the viewer, off this image.
-    const free = forecastLines(s)[0], label = '2027 sneak peek';
-    c.font = F.M8(42); const lw = c.measureText(label).width / 2;
-    c.fillStyle = accent; c.fill(sparkle(540 - lw - 30, 1380, 16)); c.fill(sparkle(540 + lw + 30, 1380, 16));
-    text(c, label, {x: 540, y: 1394, f: F.M8, size: 42, color: K.chai, align: 'center'});
-    text(c, free, {x: 540, y: 1446, f: F.M5, size: 42, min: 42, lines: 2, wmax: 42, wmin: 36, step: 48, balance: true, color: K.chai, align: 'center'});
-    text(c, 'Your statement never left your phone.', {x: 540, y: 1560, f: F.M8, size: 42, color: K.chai, align: 'center'});
+    // The 2027 sneak peek strip: one free prediction's first sentence, one line. The unlock nudge is a viewer toast, never here.
+    const peek = sneakPeek(s);
+    c.fillStyle = K.doodh; rr(c, 96, 1336, 888, 100, 24); c.fill();
+    c.fillStyle = K.sindoor; c.fill(sparkle(140, 1384, 16));
+    text(c, peek, {x: 172, y: 1400, f: F.M8, size: 42, min: 36, width: 784, color: K.chai});
+    text(c, 'Your statement never left your phone.', {x: 540, y: 1512, f: F.M5, size: 42, color: K.chai, align: 'center'});
     text(c, '#KharchaKundli', {x: 984, y: 1626, f: F.M8, size: 42, width: 480, color: K.chai, align: 'right'});
     return [`${head}${period ? ', ' + period : ''}.`, top && `#1 place: ${top}.`, `${num(s.count)} payments.`, peak && `Peak hour: ${peak}.`,
-      people && `${people} people paid.`, late && `${late} orders after 10 PM.`, streak && `Longest streak: ${streak}.`, `${pname}.`, `${label}: ${free}`].filter(Boolean).join(' ');
+      people && `${people} people paid.`, late && `${late} orders after 10 PM.`, streak && `Longest streak: ${streak}.`, `${pname}.`, peek].filter(Boolean).join(' ');
   }},
 ];
 // ---- Card 11: the secret 2027 Kharcha Forecast. Just for fun: no ₹, no names, no advice. ----
@@ -1067,16 +1077,23 @@ const FLAVOR_LINES = {
 const GENERIC_LINES = ['The stars see more chai in your 2027. They always do.', 'Your 2027 kundli looks bright. Keep the QR codes handy.',
   'Not even Mercury retrograde can break a good UPI streak.', 'Rangoli season returns next December. Come back for yours.'];
 // copy.md's order: the 3 strongest trends, then the flavour line, then one line per trait (rhythm, circle, clock, ticket;
-// line 1 or 2 by count % 2), then the generic lines; never a repeat, at most 5. An unknown subject or flavour is skipped.
-// The first is card 10's free sneak peek; the full forecast shows the next 3–4, so nothing repeats.
+// line 1 or 2 by count % 2), then the generic lines; never a repeat. An unknown subject or flavour is skipped.
 function forecastLines(s) {
-  const out = [], add = l => { if (l && out.length < 5 && !out.includes(l)) out.push(l); }, ty = typeOf(s), k = (s.count || 0) % 2;
+  const out = [], add = l => { if (l && !out.includes(l)) out.push(l); }, ty = typeOf(s), k = (s.count || 0) % 2;
   for (const tr of (Array.isArray(s.trends) ? s.trends : []).slice(0, 3)) add((TREND_LINES[tr.subject] || [])[{up: 0, down: 1, flat: 2}[tr.dir]]);
   add(FLAVOR_LINES[s.flavor == null ? 'null' : s.flavor]);
   for (const trait of [ty.rhythm, ty.circle, ty.clock, ty.ticket]) add((TRAIT_LINES[trait] || [])[k]);
   GENERIC_LINES.forEach(add);
   return out;
 }
+// Card 10's free sneak peek (design.md D8): "2027 sneak peek: " plus a prediction's first sentence, 44 characters at most.
+// It takes the first line in pick order that fits; the clock trait's lines always do. The full forecast skips it.
+const PEEK = '2027 sneak peek: ', firstSentence = l => l.split(/(?<=\.) /)[0];
+function forecastPick(s) {
+  const all = forecastLines(s), free = [...all, ...(TRAIT_LINES[typeOf(s).clock] || [])].find(l => (PEEK + firstSentence(l)).length <= 44) || all[0];
+  return {free, full: all.filter(l => l !== free).slice(0, 4)};
+}
+const sneakPeek = s => PEEK + firstSentence(forecastPick(s).free);
 // Each line gets the planet it names (Mercury, Venus and Neptune borrow the comet, Mars and Saturn shapes); none named: the stars.
 const PLANET_NAME = l => (l.match(/Jupiter|Saturn|Mars|Venus|Mercury|Neptune|Moon|Sun|Comet/) || ['Your stars'])[0];
 const PLANET_SHAPE = {Jupiter: 'jupiter', Saturn: 'saturn', Neptune: 'saturn', Mars: 'mars', Venus: 'mars', Mercury: 'comet', Comet: 'comet', Moon: 'moon', Sun: 'sun', 'Your stars': 'comet'};
@@ -1089,7 +1106,7 @@ const PLANET = {
   mars: (c, g) => { c.fillStyle = K.haldi; dot(c, 0, 0, 34); c.fillStyle = g; dot(c, -10, -8, 7); dot(c, 12, 10, 5); },
 };
 const FORECAST = {n: 11, slug: 'forecast-2027', name: '2027 Kharcha Forecast', draw(c, s) {
-  const g = theme[0], lines = forecastLines(s).slice(1), n = lines.length, top0 = 450 + (4 - n) * 120;
+  const g = theme[0], lines = forecastPick(s).full, n = lines.length, top0 = 450 + (4 - n) * 120;
   base(c, g, K.haldi, K.haldi, K.doodh);
   lead(c, 'Your 2027 Kharcha Forecast', K.doodh);
   const sub = s.trends && s.trends.length ? `Read from your ${s.year} trends, on your phone.` : `Read from your ${s.year} kundli, on your phone.`;
@@ -1354,7 +1371,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') hideOver(); });
 
 // ---- story viewer ----
 const dlg = $('#viewer'), story = $('#story'), end = $('#end'), cv = $('#cv'), back = $('#cv-back'), bars = $('#progress'), stage = $('#stage');
-const V = {s: null, owner: '', cards: [], i: 0, blob: null, tok: 0, revealed: false, guessed: false, anim: null, raf: 0, flipPending: false, files: null, narr: []};
+const V = {s: null, owner: '', cards: [], i: 0, blob: null, tok: 0, revealed: false, guessed: false, anim: null, raf: 0, flipPending: false, files: null};
 const pngs = n => Array.from({length: n}, (_, i) => new File([''], `card${i}.png`, {type: 'image/png'}));
 const canShareFiles = (() => { try { return !!navigator.canShare?.({files: pngs(1)}); } catch { return false; } })();
 // "Share all cards" (phones): only where the share sheet takes several images at once; elsewhere people share card by card.
@@ -1378,15 +1395,17 @@ function openViewer(s, start = 0, who = V.owner) {
 }
 function show(i) {
   if (i >= V.cards.length) return showEnd();
-  stopAnim(); endGuess(); narrate([['', 0]]);
+  stopAnim(); endGuess();
   V.i = i = Math.max(0, i);
   const card = V.cards[i];
   $('#hint').hidden = true;
   back.getContext('2d').drawImage(cv, 0, 0);
-  const nudge = card.n === 10 && !forecastUnlocked;
-  const label = `Card ${i + 1} of ${V.cards.length}. ${paint(cv, card, V.s, V.owner)}${nudge ? ' Share or download any card for the full forecast.' : ''}`;
+  const label = `Card ${i + 1} of ${V.cards.length}. ${paint(cv, card, V.s, V.owner)}`;
   cv.setAttribute('aria-label', label); $('#card-live').textContent = label;
-  $('#nudge').hidden = !nudge;
+  $('#rail-note').textContent = card.note ? card.note(V.s) : ''; $('#rail-note').hidden = !card.note;
+  placeToast();
+  // the forecast hint: 1.5 s after card 10 first shows, while sealed, once per session
+  if (card.n === 10 && !forecastUnlocked) setTimeout(() => { if (!forecastUnlocked && V.s) hint('Share or download any card to unlock your 2027 forecast.'); }, 1500);
   $('#hide-name').hidden = card.n !== 3 && card.n !== 8; $('#hide-name').setAttribute('aria-pressed', !!hideName[card.n]);
   bars.replaceChildren(...V.cards.map((k, n) => {
     const seg = document.createElement('span');
@@ -1408,16 +1427,9 @@ function show(i) {
 }
 // ---- the card 9 reveal and the unlock flip: requestAnimationFrame over the already-captured final frame ----
 const ease = p => 1 - (1 - p) ** 3;
-function narrate(lines) {
-  V.narr.forEach(clearTimeout); V.narr = [];
-  const el = $('#narr');
-  lines.forEach(([text, at]) => V.narr.push(setTimeout(() => { el.textContent = text; el.hidden = !text; }, at)));
-}
-// copy.md "Card 9 reveal animation": the lines play while the kundli draws (0.45 s each, to fit the 2.6 s reveal), then the final line.
+// The reveal lines are drawn on the card itself (design.md D8); reduced motion shows the final frame at once.
 function reveal(card) {
-  if (reduce.matches) return narrate([['Your kundli is ready.', 0], ['', 1500]]);
-  const lines = ['Drawing your kundli…', hasHours(V.s) ? 'Reading 24 hours of payments…' : 'Reading a year of payments…', 'Counting your chai stops…', 'Checking your night sky…', 'Placing your planets…'];
-  narrate(lines.map((l, n) => [l, 450 * n]));
+  if (reduce.matches) return;
   dlg.classList.add('revealing'); V.anim = 'reveal';
   const t0 = performance.now(), frame = now => {
     const t = now - t0;
@@ -1448,10 +1460,8 @@ function flip() {
 // Ends any animation at once on the final frame (also how a tap or key skips the reveal).
 function stopAnim() {
   if (!V.anim) return;
-  const was = V.anim;
   cancelAnimationFrame(V.raf); V.anim = null; dlg.classList.remove('revealing');
   if (V.s) paint(cv, V.cards[V.i], V.s, V.owner);
-  if (was === 'reveal') narrate([['Your kundli is ready.', 0], ['', 1200]]);
 }
 // ---- card 2's guess (copy.md "Guess before the reveal"): once per viewing, auto-advance held until a tap ----
 // The real count plus decoys at about x0.6 and x1.5, all rounded the same way so the real one doesn't stand out.
@@ -1505,28 +1515,47 @@ async function cardBlob(card) {
 function unlock() {
   if (forecastUnlocked) return;
   forecastUnlocked = true; V.flipPending = true; V.files = null;
-  toast('unlock', 'Your 2027 forecast is unlocked. Swipe to the end.', 'See it', () => { if (story.hidden) openViewer(V.s, V.cards.length - 1); else show(V.cards.length - 1); });
-  $('#nudge').hidden = true;
-  if (!story.hidden && (V.cards[V.i] === SLOT11 || V.cards[V.i].n === 10)) show(V.i);
+  toast(2, 'Your 2027 forecast is unlocked. Swipe to the end.', 'See it', () => { if (story.hidden) openViewer(V.s, V.cards.length - 1); else show(V.cards.length - 1); });
+  if (!story.hidden && V.cards[V.i] === SLOT11) show(V.i);
   else { const seg = bars.children[V.cards.length - 1]; if (seg) seg.classList.remove('sealed'); }
   if (!end.hidden) { fcRow(); prepareAll(); }
 }
-// One row per kind (caption, unlock), so a share that also unlocks shows both; each row goes after 6 s.
-function toast(kind, msg, label, act) {
-  let row = $(`#toasts [data-kind=${kind}]`);
-  if (!row) { row = document.createElement('p'); row.className = 'toast'; row.dataset.kind = kind; $('#toasts').append(row); }
-  const span = document.createElement('span'); span.textContent = msg; row.replaceChildren(span);
-  if (label) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = label; b.onclick = () => { row.remove(); act(); }; row.append(b); }
-  clearTimeout(row.t); row.t = setTimeout(() => row.remove(), 6000);
+// design.md D8 toast queue: one toast at a time. Priority 1 error or fallback, 2 unlock, 3 caption, 4 hint. A higher priority
+// replaces the current toast at once; the rest wait, FIFO within a priority; no duplicate text; the queue holds 3.
+const Q = {cur: null, q: [], t: 0, hints: new Set()};
+function toast(pri, msg, label, act) {
+  if (Q.cur?.msg === msg || Q.q.some(x => x.msg === msg)) return;
+  const item = {pri, msg, label, act};
+  if (!Q.cur || pri < Q.cur.pri) return showToast(item);
+  Q.q.push(item); Q.q.sort((a, b) => a.pri - b.pri); // stable: FIFO within a priority
+  if (Q.q.length > 3) Q.q.pop();
 }
+const hint = msg => { if (!Q.hints.has(msg)) { Q.hints.add(msg); toast(4, msg); } };
+function showToast(item) {
+  const el = $('#toast'), b = $('#toast-btn');
+  clearTimeout(Q.t); Q.cur = item;
+  $('#toast-text').textContent = item.msg; b.hidden = !item.label; b.textContent = item.label || '';
+  el.classList.add('on');
+  Q.t = setTimeout(hideToast, item.label ? 6000 : 3500);
+}
+// 150 ms fade, then a 300 ms gap before the next one.
+function hideToast() {
+  clearTimeout(Q.t); $('#toast').classList.remove('on');
+  Q.t = setTimeout(() => { Q.cur = null; const next = Q.q.shift(); if (next) showToast(next); }, 450);
+}
+function clearToasts() { clearTimeout(Q.t); Q.cur = null; Q.q = []; $('#toast').classList.remove('on'); }
+$('#toast').addEventListener('click', () => { const act = Q.cur?.act; hideToast(); act?.(); });
+// Phones: inside the card stage, below the footer. Desktop: under the rail's Share link. End screen: the bottom of the dialog.
+function placeToast() { const el = $('#toast'); if (!end.hidden) dlg.append(el); else if (desk.matches) $('.rail [data-act=share]').after(el); else stage.append(el); }
+desk.addEventListener('change', placeToast);
 // copy.md "Share caption": shares send the image only (iOS drops images sent with text, WebKit 251500), so the caption
 // goes to the clipboard in the same tap. If the clipboard refuses, a button offers it again; failing that, the toast shows it.
 const caption = (card, s) => card.n === 10 ? `My ${s.year} kundli, with a rangoli nobody else has. Draw yours: kharchakundli.in #KharchaKundli`
   : card === SLOT11 && forecastUnlocked ? 'My 2027 Kharcha Forecast is in. Get yours: kharchakundli.in #KharchaKundli'
   : `My ${s.year} Kharcha Kundli is here. What’s yours? kharchakundli.in #KharchaKundli`;
 function copyCaption(text) {
-  const copied = () => toast('caption', 'Caption copied, paste it in your post.');
-  const again = () => toast('caption', 'Your post caption is ready.', 'Copy caption', () => navigator.clipboard.writeText(text).then(copied, () => toast('caption', text)));
+  const copied = () => toast(3, 'Caption copied, paste it in your post.');
+  const again = () => toast(3, 'Your post caption is ready.', 'Copy caption', () => navigator.clipboard.writeText(text).then(copied, () => toast(3, text)));
   try { navigator.clipboard.writeText(text).then(copied, again); } catch { again(); }
 }
 function showEnd() {
@@ -1535,7 +1564,7 @@ function showEnd() {
   const weekly = s.firstDate && s.lastDate && s.impulseCount ? ` That’s ${plural(s.impulseCount, 'order', 'orders')}, about ${inr(+(s.impulse / Math.max(1, days(s) / 7)).toPrecision(2))} a week.` : '';
   $('#end-line').textContent = `on food and 10-minute deliveries in ${s.year}.${weekly}`;
   story.hidden = true; end.hidden = false; dlg.scrollTop = 0;
-  stopAnim(); fcRow(); prepareAll();
+  stopAnim(); fcRow(); prepareAll(); placeToast();
   fig.style.fontSize = '';
   if (!desk.matches && fig.scrollWidth > fig.clientWidth) fig.style.fontSize = '36px';
   if (wasIn) fig.focus();
@@ -1545,7 +1574,7 @@ function fcRow() {
   if (!V.s) return;
   paint($('#fc-mini'), SLOT11, V.s, V.owner);
   $('#fc-t').textContent = forecastUnlocked ? 'Your 2027 Kharcha Forecast is ready' : 'Your 2027 Kharcha Forecast is sealed';
-  $('#fc-q').textContent = `2027 sneak peek: ${forecastLines(V.s)[0]}`; $('#fc-q').hidden = forecastUnlocked;
+  $('#fc-q').textContent = sneakPeek(V.s); $('#fc-q').hidden = forecastUnlocked;
   $('#fc-s').textContent = 'Share or download any card for the full forecast.'; $('#fc-s').hidden = forecastUnlocked;
   $('#fc-btn').textContent = forecastUnlocked ? 'See your forecast' : 'Share a card';
 }
@@ -1560,7 +1589,7 @@ async function shareAll() {
   copyCaption(caption(V.cards[0], V.s));
   const files = V.files || await renderAll();
   if (!files) return;
-  try { await navigator.share({files}); unlock(); } catch (e) { if (e.name !== 'AbortError') toast('caption', 'Your phone can’t share them all at once. Share them one by one.'); }
+  try { await navigator.share({files}); unlock(); } catch (e) { if (e.name !== 'AbortError') toast(1, 'Your phone can’t share them all at once. Share them one by one.'); }
 }
 async function shareCard() {
   stopAnim(); setPaused(true);
@@ -1568,7 +1597,7 @@ async function shareCard() {
   copyCaption(caption(card, V.s));
   const file = new File([await cardBlob(card)], fileName(V.s, card), {type: 'image/png'});
   try { await navigator.share({files: [file]}); unlock(); }
-  catch (e) { if (e.name !== 'AbortError') { download(file, file.name); unlock(); } }
+  catch (e) { if (e.name !== 'AbortError') { download(file, file.name); toast(1, 'Couldn’t share. Saved the image instead.'); unlock(); } }
 }
 // Download path is separate from Web Share: desktop makes it the main action.
 function download(blob, name) {
@@ -1625,7 +1654,7 @@ dlg.addEventListener('click', e => {
 });
 // Press and hold the card for 250 ms to pause; releasing resumes and doesn't navigate.
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('.icon-btn, .chip, .guess')) return;
+  if (e.target.closest('.icon-btn, .chip, .guess, .toast')) return;
   held = false; clearTimeout(holdT);
   holdT = setTimeout(() => { held = true; dlg.classList.add('hold'); }, 250);
 });
@@ -1640,8 +1669,8 @@ dlg.addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => dlg.classList.toggle('away', document.hidden));
 dlg.addEventListener('close', () => {
-  stopAnim(); narrate([['', 0]]); $('#toasts').replaceChildren();
-  V.s = null; V.files = null; endGuess(); $('#nudge').hidden = $('#hide-name').hidden = true;
+  stopAnim(); clearToasts();
+  V.s = null; V.files = null; endGuess(); $('#hide-name').hidden = true;
   for (const k in hideName) delete hideName[k]; V.owner = ''; V.cards = []; V.blob = null;
   cv.width = back.width = 1080;
   $('#f1').focus();
