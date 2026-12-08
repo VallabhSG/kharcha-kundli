@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9CnT+Onj/LfZLcvMZOkd4cFECfJEFfoDn24bSEk6ACg='; style-src 'sha256-M4HH3Y3X51ZWosNuYiQBM8siuYBYiXMUNBPb0QQrtss='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-aTRbBjjVgDx+6KuUECY3fABSk2+LPGoKQiyH1mlWfi4='; style-src 'sha256-JFZW9JtF1WesWyi1hvisgjhNRo8xwRlIyTkWR37DD3M='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -71,7 +71,7 @@ h1{font:400 36px/42px var(--fy);margin:16px 0 12px}
 .meter span{display:block;height:100%;width:0;background:var(--haldi);border-radius:6px}
 .field-label{display:block;font:800 16px/1.3 var(--fm)}
 .field{display:flex;gap:8px;margin-top:6px}
-.field input{flex:1;min-width:0;height:52px;border:2px solid var(--haldi);border-radius:14px;background:var(--doodh);color:var(--chai);padding:0 14px;font:500 18px var(--fm)}
+.owner,.field input{flex:1;min-width:0;height:52px;border:2px solid var(--haldi);border-radius:14px;background:var(--doodh);color:var(--chai);padding:0 14px;font:500 18px var(--fm)}
 .show{flex:none;width:64px;height:52px;border:2px solid var(--doodh);border-radius:14px;background:transparent;color:var(--doodh);font:800 16px var(--fm);cursor:pointer}
 .error{display:flex;gap:8px;align-items:flex-start;font:800 15px/22px var(--fm);color:var(--haldi)}
 /* buttons */
@@ -284,6 +284,14 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
       <a class="link" href="#find">How do I get my statement?</a>
       <p class="small trustline"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="ph">Nothing was uploaded. This all happens on your phone.</span><span class="dk">Nothing was uploaded. This all happens on this computer.</span></p>
     </div>
+    <form class="state" data-state="name" id="name-form" novalidate hidden>
+      <label class="panel-title" for="owner" tabindex="-1">Whose kundli is this?</label>
+      <input class="owner" id="owner" type="text" maxlength="16" placeholder="Your first name" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="owner-note">
+      <p class="error" id="owner-err" hidden><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>Letters only, up to 16, please.</p>
+      <p class="small" id="owner-note">Only your cards see this name. It never leaves this page.</p>
+      <button class="btn primary" type="submit">Make my kundli</button>
+      <button class="link" type="button" id="owner-skip">Skip</button>
+    </form>
     <div class="state" data-state="empty" hidden>
       <h2 class="panel-title" tabindex="-1">We opened it but found no UPI payments.</h2>
       <p><span id="empty-read"></span>Is it the right app? Try a longer date range.</p>
@@ -481,14 +489,146 @@ function marigold(c, x, y, pr, ring, cr, petal, centre) {
   for (let i = 0; i < 8; i++) { const a = (i * 45 - 90) * Math.PI / 180; dot(c, x + ring * Math.cos(a), y + ring * Math.sin(a), pr); }
   c.fillStyle = centre; dot(c, x, y, cr);
 }
+// ---- Make it yours (docs/design.md and docs/copy.md, "Make it yours"). Everything here is computed from Stats on the device. ----
+// The persona sets one accent and one band motif for the whole deck; the name is still revealed on card 9.
+const THEMES = {
+  'midnight-snacker': [K.neel, 'moons'], 'commuter': [K.sindoor, 'chevrons'], 'chai-loyalist': [K.mehendi, 'leaves'], 'delivery-devotee': [K.rani, 'drops'],
+  'calm-spender': [K.mor, 'scallops'], 'subscriber': [K.raat, 'tiles'], 'weekend-spender': [K.rani, 'tabs'], 'chhutta-king': [K.mehendi, 'coins'],
+};
+let theme = THEMES['calm-spender'], owner = ''; // set by paint() before every draw; owner is the optional typed first name, memory only
 const JHALAR = new Path2D('M0 0H1080V96' + Array.from({length: 18}, (_, i) => `A30 30 0 0 1 ${1020 - 60 * i} 96`).join('') + 'Z');
-function base(c, ground, jhalar, petals, ink) {
-  c.setLineDash([]); c.lineJoin = 'miter';
+// The top band: 18 motifs every 60px in the band colour, then the band rect over them. Everything stays above y 200.
+function motifBand(c, ground, color) {
+  c.fillStyle = color;
+  if (theme[1] === 'scallops') return c.fill(JHALAR);
+  for (let k = 0; k < 18; k++) {
+    const x0 = 60 * k, cx = x0 + 30;
+    c.fillStyle = color;
+    switch (theme[1]) {
+      case 'moons': dot(c, cx, 104, 26); c.fillStyle = ground; dot(c, cx + 10, 94, 24); break;
+      case 'chevrons': c.fill(new Path2D(`M${x0} 92L${cx} 132L${x0 + 60} 92Z`)); break;
+      case 'leaves': c.fill(new Path2D(`M${cx} 90Q${cx + 24} 120 ${cx} 150Q${cx - 24} 120 ${cx} 90Z`)); break;
+      case 'drops': c.fill(new Path2D(`M${cx - 26} 94A26 34 0 0 0 ${cx + 26} 94Z`)); break;
+      case 'tiles': pill(c, cx - 22, 104, 44, 30, 6); break;
+      case 'tabs': pill(c, x0 + 6, 90, 48, k % 7 >= 5 ? 50 : 22, 6); break;
+      case 'coins': dot(c, cx, 112, 20); c.fillStyle = ground; dot(c, cx, 112, 6); break;
+    }
+  }
+  c.fillStyle = color; c.fillRect(0, 0, 1080, 96);
+}
+function base(c, ground, band, petals, ink) {
+  c.setLineDash([]); c.lineJoin = 'miter'; c.lineCap = 'butt'; c.globalAlpha = 1;
   c.fillStyle = ground; c.fillRect(0, 0, 1080, 1920);
-  c.fillStyle = jhalar; c.fill(JHALAR);
+  motifBand(c, ground, band);
   marigold(c, 120, 1612, 9, 14, 8, petals, ink);
   text(c, DOMAIN, {x: 148, y: 1626, f: F.M8, size: 42, color: ink});
 }
+const rad = d => d * Math.PI / 180;
+const hasHours = s => Array.isArray(s.hourly) && s.hourly.some(v => v > 0);
+// The spending rangoli: a deterministic fingerprint of the year. 24 hour petals (midnight at the top, clockwise), kolam dots,
+// the spending-mix ring from `kinds` and 7 weekday lobes from `weekday`. No ₹ and no names, so it's safe on card 10.
+// Missing layers are skipped, and without hours (bank statements) the petals are equal and short.
+function rangoli(c, x, y, R, s) {
+  const v = hasHours(s) ? s.hourly : null, max = v ? Math.max(...v) : 1, peak = v ? (s.peakHour ?? v.indexOf(max)) : -1;
+  c.fillStyle = theme[0]; dot(c, x, y, R);
+  c.strokeStyle = K.doodh; c.lineWidth = 3; c.beginPath(); c.arc(x, y, R - 7, 0, 2 * Math.PI); c.stroke();
+  for (let h = 0; h < 24; h++) {
+    const a = rad(-90 + 15 * h), L = R * (v ? 0.10 + 0.44 * Math.sqrt(v[h] / max) : 0.24), d = 0.40 * R + L / 2, b = a + rad(7.5);
+    c.fillStyle = h === peak ? K.doodh : K.haldi;
+    c.beginPath(); c.ellipse(x + d * Math.cos(a), y + d * Math.sin(a), L / 2, 0.06 * R, a, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = K.doodh; dot(c, x + 0.95 * R * Math.cos(b), y + 0.95 * R * Math.sin(b), 0.018 * R);
+  }
+  const order = ['food', 'quick', 'shop', 'ride', 'travel', 'sub', 'bill', 'person', 'other'], kinds = s.kinds || {};
+  const all = order.reduce((t, k) => t + (kinds[k] || 0), 0);
+  if (all) {
+    let a0 = -90, i = 0;
+    c.lineWidth = 0.05 * R;
+    for (const k of order) {
+      const span = 360 * (kinds[k] || 0) / all;
+      if (!span) continue;
+      if (span > 4) { c.strokeStyle = i % 2 ? K.haldi : K.doodh; c.beginPath(); c.arc(x, y, 0.30 * R, rad(a0), rad(a0 + span - 4)); c.stroke(); }
+      a0 += span; i++;
+    }
+  }
+  const wd = s.weekday; // 0 = Sunday (Code contract); the lobes start at Monday, at the top
+  if (Array.isArray(wd) && wd.some(n => n > 0)) {
+    const wmax = Math.max(...wd);
+    for (let d = 0; d < 7; d++) {
+      const a = rad(-90 + d * 360 / 7);
+      c.fillStyle = d >= 5 ? K.haldi : K.doodh;
+      dot(c, x + 0.17 * R * Math.cos(a), y + 0.17 * R * Math.sin(a), R * (0.03 + 0.045 * Math.sqrt(wd[(d + 1) % 7] / wmax)));
+    }
+  }
+}
+// Card 1's first-payment line (copy.md, Make it yours, "Card 1: when the year started"): the first matching row wins.
+function firstLine(s) {
+  const f = s.first || {}, d = s.firstDate;
+  if (!d) return '';
+  const name = f.name ? nice(f.name) : '', at = dm(d), y = s.year, h = f.hour, jan = d.getMonth() === 0 ? d.getDate() : 99;
+  const clock = h == null ? '' : `${h % 12 || 12}${f.min != null ? ':' + String(f.min).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
+  if (jan > 7) return `This statement starts on ${at}, so your kundli does too.`;
+  if (jan > 1) return name ? `You eased into ${y}. ${name} got paid on ${at}.` : `You eased into ${y}. First payment on ${at}.`;
+  if (h == null) return name ? `It all started with ${name}, on ${at}.` : `Your first payment of ${y} went out on ${at}.`;
+  if (h === 0) return name ? `${y} was minutes old. ${name} got paid at ${clock}.` : `${y} was minutes old. First payment at ${clock}.`;
+  if (h >= 4 && h <= 8) return name ? `Up early. ${name} got paid at ${clock}, ${at}.` : `Up early. First payment at ${clock}, ${at}.`;
+  if (h >= 9 && h <= 16) return name ? `${name} got your first payment at ${clock}, ${at}.` : `Your first payment went out at ${clock}, ${at}.`;
+  if (h >= 17 && h <= 21) return name ? `An evening start. ${name} at ${clock}, ${at}.` : `An evening start. First payment at ${clock}, ${at}.`;
+  return name ? `Night owl from day one. ${name} at ${clock}, ${at}.` : `Night owl from day one. First payment at ${clock}.`;
+}
+// Card 3: conversion by top-spend kind (copy.md, Make it yours, "Card 3"). [price, unit slot, basis line, full kicker]
+const CONV = {
+  food: [250, 'plates of biryani', 'At ₹250 a plate', (a, n) => `${a} in all. That’s ${n} plates of biryani.`],
+  quick: [30, 'packets of milk, delivered', 'At ₹30 a packet', (a, n) => `${a} in all, or ${n} packets of milk, delivered.`],
+  ride: [80, 'auto rides, meter down', 'At ₹80 a ride', (a, n) => `${a} in all. That’s ${n} auto rides, meter down.`],
+  shop: [800, 'kurtas', 'At ₹800 a kurta', (a, n) => `${a} in all, enough for ${n} kurtas.`],
+  sub: [199, 'months of a ₹199 plan', 'At ₹199 a month', (a, n) => `${a} in all, or ${n} months of a ₹199 plan.`],
+  chai: [15, 'cups of cutting chai', 'At ₹15 a cup', (a, n) => `${a} in all. That’s ${n} cups of cutting chai.`],
+};
+// Card 3 icons in card 3's palette. food and chai keep their original coordinates; the rest are local glyphs at (216, 1090), scaled 1.15.
+const ICON3 = {
+  food: c => {
+    c.fillStyle = K.haldi; c.fill(new Path2D('M126 1070Q216 960 306 1070Z')); dot(c, 216, 1008, 18); pill(c, 106, 1070, 220, 30, 15);
+    c.fillStyle = K.doodh; c.fill(new Path2D('M120 1100C80 1250 352 1250 312 1100Z'));
+  },
+  chai: c => {
+    shape(c, 'M123 1050H309L292 1210H140Z', K.genda); shape(c, 'M123 1050H309L308 1064H124Z', K.doodh);
+    c.strokeStyle = K.doodh; c.lineWidth = 10; c.lineJoin = 'round'; c.stroke(new Path2D('M116 980H316L292 1210H140Z'));
+  },
+  quick: c => { shape(c, 'M-56 -80H36L56 -60V80Q56 92 44 92H-44Q-56 92 -56 80Z', K.doodh); c.fillStyle = K.haldi; c.fillRect(-56, -14, 112, 36); dot(c, 0, -48, 12); },
+  shop: c => {
+    shape(c, 'M-70 -30H70L58 90H-58Z', K.haldi);
+    c.strokeStyle = K.doodh; c.lineWidth = 10; c.lineCap = 'round'; c.stroke(new Path2D('M-34 -30V-54Q-34 -84 0 -84Q34 -84 34 -54V-30'));
+  },
+  ride: c => {
+    shape(c, 'M-76 -10V-56Q-76 -78 -54 -78H34Q62 -78 74 -50L80 -10Z', K.haldi); shape(c, 'M-80 -10H80V30Q80 44 66 44H-66Q-80 44 -80 30Z', K.doodh);
+    for (const x of [-46, 54]) { c.fillStyle = K.chai; dot(c, x, 50, 22); c.fillStyle = K.haldi; dot(c, x, 50, 8); }
+    c.fillStyle = K.haldi; dot(c, 80, 6, 8);
+  },
+  sub: c => {
+    c.fillStyle = K.doodh; pill(c, -80, -60, 160, 110, 14); c.fillStyle = K.chai; pill(c, -68, -48, 136, 86, 8);
+    shape(c, 'M-16 -24L26 -5L-16 14Z', K.haldi); c.fillStyle = K.doodh; c.fillRect(-6, 50, 12, 12); pill(c, -36, 60, 72, 10, 5);
+  },
+  person: c => {
+    for (const dx of [-48, 48]) {
+      shape(c, `M${dx - 34} -40H${dx + 34}L${dx + 26} 60H${dx - 26}Z`, K.haldi);
+      c.strokeStyle = K.doodh; c.lineWidth = 8; c.lineJoin = 'round'; c.stroke(new Path2D(`M${dx - 40} -70H${dx + 40}L${dx + 26} 60H${dx - 26}Z`));
+    }
+  },
+};
+const glyph3 = (c, draw) => { c.save(); c.translate(216, 1090); c.scale(1.15, 1.15); draw(c); c.restore(); };
+// Data bands (design.md §4, copy.md "Data-band hooks"): each band changes one drawn thing and one line.
+const HOOK = {
+  books: ['One bahi-khata is plenty. You pay when it matters.', 'A payment or two a day, two bahi-khatas, neatly kept.',
+    'Three ledgers deep. Your thumb knows the QR by heart.', 'Four bahi-khatas and counting. Scan karo, aage badho.'],
+  moon: ['A crescent of cravings. Just the odd late treat.', 'Half moon. You and late nights get along fine.',
+    'Nearly a full moon of midnight cravings.', 'Full moon. Your late-night self knows every menu.'],
+  garland: ['Short and sweet. The garland has room to grow.', 'Over a week without a break. The garland is filling up.',
+    'A month and more, every single day. Full garland.', 'Over 100 days straight. Garland bhi kam pad gayi.'],
+};
+const peakHook = h => h >= 5 && h <= 8 ? 'Up before the city. Chai-nashta energy.' : h >= 9 && h <= 17 ? 'Office hours, but make it UPI.'
+  : h >= 18 && h <= 20 ? 'Evening snacks hit different.' : 'Night owl with a QR code.';
+const ARCH = 'M216 1330V720C216 560 420.12 462 540 392C659.88 462 864 560 864 720V1330Z';
+const STARS = [[300, 600], [780, 600], [286, 985], [794, 985], [540, 452]];
 
 // ---- the 10 cards (CLAUDE.md, Cards). `when` is the Shows-when rule. Each draws on a 1080×1920 context and returns its words for screen readers. Copy: docs/copy.md, variant A. ----
 const PERSONA = {
@@ -539,24 +679,28 @@ const GLYPH = {
 };
 const CARDS = [
   {n: 1, slug: 'intro', name: 'Intro', draw(c, s) {
+    const f = s.first || {}, night = f.hour != null && (f.hour >= 18 || f.hour <= 4), ink = night ? K.doodh : K.neel;
+    const head = owner ? `${owner}’s ${s.year} kharcha kundli is ready` : `Your ${s.year} kharcha kundli is ready`;
     base(c, K.neel, K.haldi, K.haldi, K.doodh);
-    lead(c, `Your ${s.year} kharcha kundli is ready`, K.haldi, true);
-    const g = c.createLinearGradient(0, 392, 0, 1330); g.addColorStop(0, K.haldi); g.addColorStop(1, K.genda);
-    c.fillStyle = g; c.fill(new Path2D('M216 1330V720C216 560 420.12 462 540 392C659.88 462 864 560 864 720V1330Z'));
-    c.strokeStyle = K.neel; c.lineWidth = 6; c.stroke(new Path2D('M244 1302V726C244 578 430.48 498 540 428C649.52 498 836 578 836 726V1302Z'));
-    marigold(c, 540, 600, 26, 40, 24, K.sindoor, K.neel);
-    text(c, s.year, {x: 540, y: 1000, f: F.Y, size: 288, min: 200, width: 560, color: K.neel, align: 'center'});
-    text(c, BRAND, {x: 540, y: 1120, f: F.Y, size: 108, min: 72, width: 560, color: K.neel, align: 'center'});
+    text(c, head, {x: 540, y: 312, f: F.M8, size: 63, min: owner ? 54 : 48, color: K.haldi, align: 'center'});
+    // The arch: haldi to genda by day, a starry raat sky when the year's first payment came after dark.
+    if (night) { c.fillStyle = K.raat; c.fill(new Path2D(ARCH)); c.fillStyle = K.haldi; for (const [x, y] of STARS) dot(c, x, y, 6); }
+    else { const g = c.createLinearGradient(0, 392, 0, 1330); g.addColorStop(0, K.haldi); g.addColorStop(1, K.genda); c.fillStyle = g; c.fill(new Path2D(ARCH)); }
+    c.strokeStyle = night ? K.haldi : K.neel; c.lineWidth = 6; c.stroke(new Path2D('M244 1302V726C244 578 430.48 498 540 428C649.52 498 836 578 836 726V1302Z'));
+    rangoli(c, 540, 700, 227, s); // the hero: about 70% of the arch's width, with the year below it
+    text(c, s.year, {x: 540, y: 1090, f: F.Y, size: 200, min: 150, width: 560, color: night ? K.haldi : K.neel, align: 'center'});
+    text(c, BRAND, {x: 540, y: 1175, f: F.Y, size: 76, min: 60, width: 560, color: ink, align: 'center'});
     const period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate) : '';
-    if (period) text(c, period, {x: 540, y: 1222, f: F.M5, size: 42, color: K.neel, align: 'center'});
-    // The first payment: a sensitive payee comes back as name null, and then the line shows the time only.
-    // copy.md A, trimmed: no time (bank rows) drops " at 8 AM", no name drops "with Ramesh,", so neither leaves just the date.
-    const f = s.first || {}, at = s.firstDate ? dm(s.firstDate) + (f.hour != null ? ' at ' + hr(f.hour) : '') : '';
-    const kicker = !at ? '' : f.name ? `It all started with ${nice(f.name)}, on ${at}.` : `It all started on ${at}.`;
-    if (kicker) text(c, kicker, {x: 540, y: 1440, f: F.M8, size: 54, lines: 2, step: 66, balance: true, color: K.doodh, align: 'center'});
-    return `Your ${s.year} kharcha kundli is ready${period ? ', ' + period : ''}. ${kicker}`;
+    if (period) text(c, period, {x: 540, y: 1250, f: F.M5, size: 42, color: ink, align: 'center'});
+    // copy.md's rangoli line C fits one line under the arch; the bank fallback keeps its first sentence for the same reason.
+    const line = hasHours(s) ? 'Every petal is an hour of your year.' : 'Drawn from your own days and payments.';
+    text(c, line, {x: 540, y: 1398, f: F.M5, size: 42, color: K.doodh, align: 'center'});
+    const kicker = firstLine(s);
+    if (kicker) text(c, kicker, {x: 540, y: 1478, f: F.M8, size: 54, lines: 2, step: 66, balance: true, color: K.doodh, align: 'center'});
+    return `${head}${period ? ', ' + period : ''}. ${line} ${kicker}`;
   }},
   {n: 2, slug: 'total', name: 'Total', draw(c, s) {
+    const rate = s.firstDate && s.lastDate ? s.count / days(s) : 1, books = rate < 1 ? 1 : rate < 3 ? 2 : rate < 6 ? 3 : 4;
     base(c, K.haldi, K.genda, K.sindoor, K.chai);
     lead(c, 'You made', K.chai);
     text(c, num(s.count), {x: 96, y: 596, f: F.Y, size: 288, min: 144, color: K.chai});
@@ -565,39 +709,41 @@ const CARDS = [
     text(c, inr(s.total), {x: 96, y: 1040, f: F.Y, size: 144, min: 96, color: K.chai});
     const perDay = s.firstDate && s.lastDate ? `That’s ${inr(s.total / days(s))} a day.` : '';
     if (perDay) text(c, perDay, {x: 96, y: 1140, f: F.M5, size: 54, min: 42, color: K.chai});
-    quip(c, 'Your thumb deserves a bonus.', 1300, K.chai, false, 470);
-    // the bahi-khata ledger
-    c.fillStyle = K.sindoor; pill(c, 600, 1190, 320, 370, 18);
+    // The ledger stack: one bahi-khata per payments-a-day band, each further one up and to the right, the front one at (600, 1190).
+    for (let k = 0; k < books; k++) {
+      const off = 24 * (books - 1 - k), x = 600 - off, y = 1190 + off;
+      c.fillStyle = K.sindoor; rr(c, x, y, 320, 370, 18); c.fill(); c.strokeStyle = K.chai; c.lineWidth = 4; c.stroke();
+    }
     c.fillStyle = K.haldi; c.fillRect(600, 1350, 320, 30);
     c.strokeStyle = K.haldi; c.lineWidth = 6; for (const x of [742, 778]) { c.beginPath(); c.arc(x, 1365, 16, 0, 2 * Math.PI); c.stroke(); }
     marigold(c, 760, 1270, 16, 24, 14, K.genda, K.haldi);
-    return `${num(s.count)} UPI payments in ${s.year}. ${inr(s.total)} in all. ${perDay} Your thumb deserves a bonus.`;
+    const hook = HOOK.books[books - 1];
+    text(c, hook, {x: 96, y: 1300, f: F.M5, size: 54, lines: 4, step: 66, balance: true, width: 600 - 24 * (books - 1) - 126, color: K.chai});
+    return `${num(s.count)} UPI payments in ${s.year}. ${inr(s.total)} in all. ${perDay} ${hook}`;
   }},
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
-    const t = s.topSpend, name = nice(t.name), person = !!t.person, food = t.kind === 'food', orders = food || t.kind === 'quick';
-    const [price, unit, basis] = food ? [250, 'biryanis', 'At ₹250 a plate'] : [15, 'cups of cutting chai', 'At ₹15 a cup'];
-    const units = person ? 0 : Math.floor(t.amt / price), count = plural(t.count, orders ? 'order' : 'payment', orders ? 'orders' : 'payments');
+    const t = s.topSpend, name = nice(t.name), person = !!t.person, kind = CONV[t.kind] ? t.kind : 'chai';
+    const [price, unit, basis, kicker] = CONV[kind], units = person ? 0 : Math.floor(t.amt / price);
+    const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' ? ['ride', 'rides'] : ['payment', 'payments'];
+    const count = plural(t.count, ...word);
     base(c, K.sindoor, K.haldi, K.haldi, K.doodh);
     lead(c, 'Your #1 spot', K.doodh);
     text(c, cut(name), {x: 96, y: 540, y2: 470, f: F.Y, size: 216, min: 144, lines: 2, wmax: 144, wmin: 96, color: K.doodh});
     text(c, count, {x: 96, y: 720, f: F.Y, size: 108, min: 72, color: K.doodh});
-    // A person's name never sits next to ₹, and the conversion would give the ₹ away, so the fallback shows neither.
-    if (person) quip(c, 'Your money stayed with people you know this year.', 800, K.doodh);
-    else text(c, `${inr(t.amt)} in all`, {x: 96, y: 800, f: F.M5, size: 54, min: 42, color: K.doodh});
+    // A person's name never sits next to ₹, and a conversion would give the ₹ away, so the fallback is a count and two glasses.
+    if (person) {
+      quip(c, 'That’s a lot of cutting chai together.', 800, K.doodh);
+      glyph3(c, ICON3.person);
+      return `Your #1 spot: ${name}. ${plural(t.count, 'payment', 'payments')}. That’s a lot of cutting chai together.`;
+    }
+    text(c, `${inr(t.amt)} in all`, {x: 96, y: 800, f: F.M5, size: 54, min: 42, color: K.doodh});
     if (units >= 2) {
-      if (food) {
-        c.fillStyle = K.haldi; c.fill(new Path2D('M126 1070Q216 960 306 1070Z')); dot(c, 216, 1008, 18); pill(c, 106, 1070, 220, 30, 15);
-        c.fillStyle = K.doodh; c.fill(new Path2D('M120 1100C80 1250 352 1250 312 1100Z'));
-      } else {
-        shape(c, 'M123 1050H309L292 1210H140Z', K.genda); shape(c, 'M123 1050H309L308 1064H124Z', K.doodh);
-        c.strokeStyle = K.doodh; c.lineWidth = 10; c.lineJoin = 'round'; c.stroke(new Path2D('M116 980H316L292 1210H140Z'));
-      }
+      if (kind === 'food' || kind === 'chai') ICON3[kind](c); else glyph3(c, ICON3[kind]);
       text(c, num(units), {x: 384, y: 1120, f: F.Y, size: 180, min: 108, width: 600, color: K.doodh});
       text(c, unit, {x: 384, y: 1200, f: F.M8, size: 54, lines: 2, step: 63, balance: true, width: 600, color: K.doodh});
       text(c, basis, {x: 96, y: 1400, f: F.M5, size: 42, color: K.doodh});
     }
-    return person ? `Your #1 spot: ${count} to ${name}. Your money stayed with people you know this year.`
-      : `Your #1 spot: ${count} to ${name}. ${inr(t.amt)} in all.${units >= 2 ? ` That’s ${num(units)} ${unit}.` : ''}`;
+    return `Your #1 spot: ${count} to ${name}. ${units >= 2 ? kicker(inr(t.amt), num(units)) : inr(t.amt) + ' in all.'}`;
   }},
   {n: 4, slug: 'loyal', name: 'Most loyal', when: s => s.topPerson && s.topPerson.count >= 3, draw(c, s) {
     const p = s.topPerson, name = nice(p.name), per = Math.ceil(p.count / 154), dots = Math.ceil(p.count / per);
@@ -611,25 +757,34 @@ const CARDS = [
     return `Your most loyal relationship is with ${name}. ${plural(p.count, 'payment', 'payments')}. You two have a whole routine.`;
   }},
   {n: 5, slug: 'peak-hour', name: 'Peak hour', when: s => s.peakHour != null, draw(c, s) {
-    const h = s.peakHour, v = s.hourly, max = Math.max(...v) || 1;
-    base(c, K.doodh, K.mor, K.mor, K.chai);
-    lead(c, 'Your wallet’s favourite hour', K.chai);
-    text(c, hr(h, ' '), {x: 96, y: 600, f: F.Y, size: 288, min: 180, color: K.chai});
-    text(c, `${inr(v[h])} spent between ${between(h)}`, {x: 96, y: 700, f: F.M5, size: 54, min: 42, color: K.chai});
+    const h = s.peakHour, v = s.hourly, max = Math.max(...v) || 1, night = h >= 21 || h <= 4, ink = night ? K.doodh : K.chai;
+    base(c, night ? K.neel : K.doodh, K.mor, K.mor, ink);
+    if (night) moon(c, 0, K.neel);
+    else { // the sun: haldi disc and 12 genda rays
+      c.fillStyle = K.haldi; dot(c, 880, 250, 64);
+      c.strokeStyle = K.genda; c.lineWidth = 10; c.lineCap = 'round';
+      for (let i = 0; i < 12; i++) { const a = rad(30 * i); c.beginPath(); c.moveTo(880 + 80 * Math.cos(a), 250 + 80 * Math.sin(a)); c.lineTo(880 + 104 * Math.cos(a), 250 + 104 * Math.sin(a)); c.stroke(); }
+      c.lineCap = 'butt';
+    }
+    text(c, 'Your wallet’s favourite hour', {x: 96, y: 312, f: F.M8, size: 63, min: 42, width: 640, color: ink});
+    text(c, hr(h, ' '), {x: 96, y: 600, f: F.Y, size: 288, min: 180, color: ink});
+    text(c, `${inr(v[h])} spent between ${between(h)}`, {x: 96, y: 700, f: F.M5, size: 54, min: 42, color: ink});
+    const peakFill = night ? K.haldi : K.sindoor, rest = night ? '#7FA0C8' : K.bar;
     for (let i = 0; i < 24; i++) {
       const bh = Math.max(8, 440 * v[i] / max);
-      c.fillStyle = i === h ? K.sindoor : K.bar; pill(c, 102 + 37 * i, 1290 - bh, 25, bh, [8, 8, 0, 0]);
+      c.fillStyle = i === h ? peakFill : rest; pill(c, 102 + 37 * i, 1290 - bh, 25, bh, [8, 8, 0, 0]);
     }
-    c.fillStyle = K.bar; c.fillRect(96, 1290, 888, 3);
-    c.fillStyle = K.chai2; c.font = F.M5(42); c.textAlign = 'left'; c.fillText(hr(0), 96, 1350);
+    c.fillStyle = rest; c.fillRect(96, 1290, 888, 3);
+    c.fillStyle = night ? K.doodh : K.chai2; c.font = F.M5(42); c.textAlign = 'left'; c.fillText(hr(0), 96, 1350);
     c.textAlign = 'center'; for (const a of [6, 12, 18]) c.fillText(hr(a), 96 + 37 * a + 18.5, 1350);
-    quip(c, 'More money left your account then than at any other time.', 1470, K.chai);
-    return `${hr(h)} is your wallet’s favourite hour, with ${inr(v[h])} spent between ${between(h)}. More money left your account then than at any other time.`;
+    const hook = peakHook(h);
+    quip(c, hook, 1470, ink);
+    return `${hr(h)} is your wallet’s favourite hour, with ${inr(v[h])} spent between ${between(h)}. ${hook}`;
   }},
   {n: 6, slug: 'after-10', name: 'After 10 PM', when: s => s.late && s.late.count >= 3, draw(c, s) {
-    const l = s.late, split = (l.food || 0) + (l.quick || 0);
+    const l = s.late, split = (l.food || 0) + (l.quick || 0), phase = l.count >= 60 ? 3 : l.count >= 30 ? 2 : l.count >= 10 ? 1 : 0;
     base(c, K.raat, K.neel, K.haldi, K.doodh);
-    c.fillStyle = K.haldi; dot(c, 880, 250, 96); c.fillStyle = K.raat; dot(c, 922, 214, 84);
+    moon(c, phase, K.raat);
     text(c, 'After 10 PM', {x: 96, y: 312, f: F.M8, size: 63, min: 48, width: 640, color: K.doodh});
     text(c, inr(l.amt), {x: 96, y: 640, f: F.Y, size: 288, min: 108, color: K.haldi});
     text(c, `on ${plural(l.count, 'late-night order', 'late-night orders')}`, {x: 96, y: 764, f: F.M8, size: 63, min: 48, color: K.doodh});
@@ -639,28 +794,30 @@ const CARDS = [
       c.fillStyle = K.track; pill(c, 96, y + 30, 888, 30, 15);
       c.fillStyle = K.haldi; pill(c, 96, y + 30, Math.max(30, 888 * amt / split), 30, 15);
     }
-    quip(c, `${inr(l.amt)} on midnight cravings. Zero regrets?`, 1314, K.doodh);
-    return `After 10 PM, you ordered ${num(l.count)} times. ${inr(l.amt)} on midnight cravings. Zero regrets?`;
+    quip(c, HOOK.moon[phase], 1314, K.doodh);
+    return `After 10 PM, you ordered ${num(l.count)} times, ${inr(l.amt)} in all. ${HOOK.moon[phase]}`;
   }},
   {n: 7, slug: 'streak', name: 'Streak', when: s => s.streak && s.streak.days >= 3, draw(c, s) {
     const k = s.streak, br = s.deliveryBreak, kicker = `Every day from ${dm(k.from)} to ${dm(k.to)}.`;
+    const band = k.days >= 100 ? 3 : k.days >= 30 ? 2 : k.days >= 7 ? 1 : 0, n = [5, 9, 13, 17][band], sc = Math.min(1, 13 / n);
     base(c, K.mehendi, K.genda, K.genda, K.doodh);
     lead(c, 'Your longest UPI streak', K.doodh);
     text(c, num(k.days), {x: 96, y: 600, f: F.Y, size: 288, min: 144, color: K.haldi});
     text(c, 'days in a row', {x: 96, y: 700, f: F.M8, size: 63, color: K.doodh});
     text(c, kicker, {x: 96, y: 790, f: F.M5, size: 54, min: 42, color: K.doodh});
-    // the marigold garland: one unbroken string, the way a streak is
+    // the marigold garland: one unbroken string, the way a streak is; longer streaks string more flowers
     c.strokeStyle = K.doodh; c.lineWidth = 4; c.stroke(new Path2D('M96 900Q540 1180 984 900'));
-    for (let i = 0; i < 13; i++) {
-      const t = (i + 1) / 14, u = 1 - t;
-      marigold(c, u * u * 96 + 2 * u * t * 540 + t * t * 984, u * u * 900 + 2 * u * t * 1180 + t * t * 900, 16, 22, 12, i % 2 ? K.haldi : K.genda, K.sindoor);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 1) / (n + 1), u = 1 - t;
+      marigold(c, u * u * 96 + 2 * u * t * 540 + t * t * 984, u * u * 900 + 2 * u * t * 1180 + t * t * 900, 16 * sc, 22 * sc, 12 * sc, i % 2 ? K.haldi : K.genda, K.sindoor);
     }
-    // Under 3 days the delivery break reads like a dig, so the quip takes its place.
+    // Under 3 days the delivery break reads like a dig, so the band hook takes its place; otherwise the hook sits under the break.
     if (br >= 3) {
       text(c, 'Longest break from delivery apps', {x: 96, y: 1230, f: F.M8, size: 54, min: 42, color: K.doodh});
       text(c, plural(br, 'day', 'days'), {x: 96, y: 1400, f: F.Y, size: 144, min: 96, color: K.haldi});
-    } else quip(c, 'Not a single day off. Respect.', 1230, K.doodh);
-    return `${num(k.days)} days in a row with a UPI payment. ${kicker}${br >= 3 ? ` Your longest break from delivery apps lasted ${br} days.` : ''}`;
+      text(c, HOOK.garland[band], {x: 96, y: 1500, f: F.M5, size: 42, lines: 2, step: 52, balance: true, color: K.doodh});
+    } else quip(c, HOOK.garland[band], 1230, K.doodh);
+    return `${num(k.days)} days in a row with a UPI payment. ${kicker}${br >= 3 ? ` Your longest break from delivery apps lasted ${br} days.` : ''} ${HOOK.garland[band]}`;
   }},
   {n: 8, slug: 'biggest', name: 'Biggest payment', when: s => s.biggest, draw(c, s) {
     const b = s.biggest, name = nice(b.name);
@@ -694,21 +851,22 @@ const CARDS = [
     return `Your kharcha kundli says you’re ${name}. ${line}`;
   }},
   {n: 10, slug: 'kundli', name: 'Kundli summary grid', draw(c, s) {
-    // The year as one South Indian chart. No ₹ and no person's name, by construction.
-    const [pname] = persona(s), period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate, ' to ') : '';
+    // The year as one South Indian chart. No ₹ and no person's name, by construction; the typed owner name is the user's own.
+    const [pname] = persona(s), period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate, ' to ') : '', accent = theme[0];
+    const head = owner ? `${owner}’s ${s.year} Kharcha Kundli` : `Your ${s.year} Kharcha Kundli`;
     base(c, K.haldi, K.sindoor, K.sindoor, K.chai);
-    lead(c, `Your ${s.year} Kharcha Kundli`, K.chai, true);
+    text(c, head, {x: 540, y: 312, f: F.M8, size: 63, min: owner ? 54 : 48, color: K.chai, align: 'center'});
     c.fillStyle = K.doodh; c.fillRect(318, 630, 444, 500);
-    c.strokeStyle = K.sindoor; c.lineWidth = 6; c.stroke(new Path2D('M318 380V1380M762 380V1380M96 630H984M96 1130H984M96 880H318M762 880H984'));
+    c.strokeStyle = accent; c.lineWidth = 6; c.stroke(new Path2D('M318 380V1380M762 380V1380M96 630H984M96 1130H984M96 880H318M762 880H984'));
     c.lineWidth = 8; c.strokeRect(96, 380, 888, 1000);
-    for (const [x, y] of [[207, 505], [873, 505], [207, 1255], [873, 1255]]) marigold(c, x, y, 20, 30, 18, K.genda, K.sindoor);
-    marigold(c, 540, 680, 12, 18, 10, K.genda, K.sindoor);
-    text(c, s.year, {x: 540, y: 830, f: F.Y, size: 144, color: K.chai, align: 'center'});
-    text(c, pname, {x: 540, y: 930, f: F.Y, size: 80, min: 54, lines: 2, wmax: 72, wmin: 48, k: 1.05, width: 404, color: K.chai, align: 'center'});
+    for (const [x, y] of [[207, 505], [873, 505], [207, 1255], [873, 1255]]) marigold(c, x, y, 20, 30, 18, K.genda, accent);
+    // The centre house: the rangoli as large as the house allows, the persona beneath it (the title already carries the year).
+    rangoli(c, 540, 832, 190, s);
+    text(c, pname, {x: 540, y: 1088, y2: 1070, f: F.Y, size: 64, min: 48, lines: 2, wmax: 48, wmin: 40, k: 1.05, width: 404, color: K.chai, align: 'center'});
     // A house whose card was gated out, or whose value is null, holds a marigold instead.
     const house = (x0, x1, y0, value, label) => {
       const x = (x0 + x1) / 2, width = x1 - x0 - 32;
-      if (value == null) return marigold(c, x, y0 + 125, 20, 30, 18, K.genda, K.sindoor);
+      if (value == null) return marigold(c, x, y0 + 125, 20, 30, 18, K.genda, accent);
       const wide = x1 - x0 > 300, last = wide
         ? text(c, value, {x, y: y0 + 112, y2: y0 + 92, f: F.Y, size: 96, min: 64, lines: 2, wmax: 60, wmin: 44, width, color: K.chai, align: 'center'})
         : text(c, value, {x, y: y0 + 112, f: F.Y, size: 84, min: 48, width, color: K.chai, align: 'center'});
@@ -727,14 +885,23 @@ const CARDS = [
     house(762, 984, 880, late, 'After 10 PM');
     if (period) text(c, period, {x: 540, y: 1450, f: F.M5, size: 42, color: K.chai, align: 'center'});
     text(c, 'Your statement never left your phone.', {x: 540, y: 1530, f: F.M8, size: 42, color: K.chai, align: 'center'});
-    return [`Your ${s.year} Kharcha Kundli${period ? ', ' + period : ''}.`, top && `#1 place: ${top}.`, `${num(s.count)} payments.`, peak && `Peak hour: ${peak}.`,
+    return [`${head}${period ? ', ' + period : ''}.`, top && `#1 place: ${top}.`, `${num(s.count)} payments.`, peak && `Peak hour: ${peak}.`,
       people && `${people} people paid.`, late && `${late} orders after 10 PM.`, streak && `Longest streak: ${streak}.`, `${pname}.`].filter(Boolean).join(' ');
   }},
 ];
+// The moon on cards 5 and 6, phase 0–3: crescent, half, gibbous, full. Cuts are clipped to the moon so they never paint over the band.
+function moon(c, phase, sky) {
+  c.fillStyle = K.haldi; dot(c, 880, 250, 96);
+  if (phase === 3) { c.globalAlpha = 0.4; c.strokeStyle = K.haldi; c.lineWidth = 6; c.beginPath(); c.arc(880, 250, 112, 0, 2 * Math.PI); c.stroke(); c.globalAlpha = 1; return; }
+  c.save(); c.beginPath(); c.arc(880, 250, 96, 0, 2 * Math.PI); c.clip(); c.fillStyle = sky;
+  if (phase === 0) dot(c, 922, 214, 84); else if (phase === 1) c.fillRect(784, 154, 96, 192); else dot(c, 1010, 170, 84);
+  c.restore();
+}
 const cardsFor = s => CARDS.filter(k => !k.when || k.when(s));
 const byN = n => CARDS[n - 1];
-function paint(canvas, card, s) {
+function paint(canvas, card, s, who = '') {
   const c = canvas.getContext('2d'), k = canvas.width / 1080;
+  theme = THEMES[s.persona] || THEMES['calm-spender']; owner = who;
   c.setTransform(k, 0, 0, k, 0, 0);
   return card.draw(c, s);
 }
@@ -898,14 +1065,26 @@ async function readFiles(files) {
       $('#empty-read').textContent = all.length ? `We read ${plural(all.length, 'transaction', 'transactions')}${dates.length ? ' from ' + range(dates[0], dates[dates.length - 1]) : ''}. ` : '';
       return setState('empty');
     }
-    setState('pick', false);
     await fontsReady;
-    openViewer(s);
+    askOwner(s);
   } catch (e) {
     if (my.cancelled) return;
     job = null;
     unsupported(e.kind || (e.name === 'InvalidPDFException' ? 'broken' : ''));
   }
+}
+// "Whose kundli is this?": optional, 1–16 letters, spaces or apostrophes; the first word is used. Memory only.
+function askOwner(s) {
+  const form = $('#name-form'), input = $('#owner'), err = $('#owner-err');
+  const done = who => { input.value = ''; err.hidden = true; input.removeAttribute('aria-invalid'); setState('pick', false); openViewer(s, 0, who); };
+  setState('name', false); input.focus();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const v = input.value.trim();
+    if (v && !/^[\p{L}'’ ]{1,16}$/u.test(v)) { err.hidden = false; input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'owner-err owner-note'); return input.focus(); }
+    done(v.split(/\s+/)[0]);
+  };
+  $('#owner-skip').onclick = () => done('');
 }
 panel.addEventListener('change', e => { if (e.target.type === 'file') { readFiles([...e.target.files]); e.target.value = ''; } });
 $('[data-act=cancel]').onclick = () => { cancelJob(); setState('pick'); };
@@ -935,7 +1114,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') hideOver(); });
 
 // ---- story viewer ----
 const dlg = $('#viewer'), story = $('#story'), end = $('#end'), cv = $('#cv'), back = $('#cv-back'), bars = $('#progress'), stage = $('#stage');
-const V = {s: null, cards: [], i: 0, blob: null, tok: 0};
+const V = {s: null, owner: '', cards: [], i: 0, blob: null, tok: 0};
 const canShareFiles = (() => { try { return !!navigator.canShare?.({files: [new File([''], 'card.png', {type: 'image/png'})]}); } catch { return false; } })();
 document.documentElement.classList.toggle('noshare', !canShareFiles);
 function setPaused(p) {
@@ -945,8 +1124,8 @@ function setPaused(p) {
     const t = b.querySelector('span'); if (t) t.textContent = p ? 'Play' : 'Pause';
   }
 }
-function openViewer(s, at = 0) {
-  V.s = s; V.cards = cardsFor(s);
+function openViewer(s, at = 0, who = V.owner) {
+  V.s = s; V.owner = who; V.cards = cardsFor(s);
   setPaused(reduce.matches);
   story.hidden = false; end.hidden = true;
   if (!dlg.open) { dlg.showModal(); dlg.focus(); }
@@ -959,7 +1138,7 @@ function show(i) {
   const card = V.cards[i];
   $('#hint').hidden = true;
   back.getContext('2d').drawImage(cv, 0, 0);
-  const label = `Card ${i + 1} of ${V.cards.length}. ${paint(cv, card, V.s)}`;
+  const label = `Card ${i + 1} of ${V.cards.length}. ${paint(cv, card, V.s, V.owner)}`;
   if (!reduce.matches) cv.animate([{opacity: 0}, {opacity: 1}], 150);
   cv.setAttribute('aria-label', label); $('#card-live').textContent = label;
   bars.replaceChildren(...V.cards.map((_, k) => {
@@ -1013,7 +1192,7 @@ async function saveAll() {
   for (const [k, card] of V.cards.entries()) {
     if (!V.s) break;
     say(`Saving ${k + 1} of ${n}…`);
-    paint(off, card, V.s);
+    paint(off, card, V.s, V.owner);
     download(await blobOf(off), fileName(V.s, card));
     await new Promise(r => setTimeout(r, 400));
   }
@@ -1054,7 +1233,7 @@ dlg.addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => dlg.classList.toggle('away', document.hidden));
 dlg.addEventListener('close', () => {
-  V.s = null; V.cards = []; V.blob = null;
+  V.s = null; V.owner = ''; V.cards = []; V.blob = null;
   cv.width = back.width = 1080;
   $('#f1').focus();
 });
@@ -1076,7 +1255,8 @@ fontsReady.then(() => {
     fan.classList.add('dealt');
   };
   drawFan(); desk.addEventListener('change', drawFan);
-  if (params.has('demo')) openViewer(SAMPLE_STATS);
+  // ?demo plays the sample year; ?demo=2 plays the contrasting one (a Daily Commuter), for reels and tests.
+  if (params.has('demo')) openViewer(params.get('demo') === '2' && typeof SAMPLE_STATS_ALT !== 'undefined' ? SAMPLE_STATS_ALT : SAMPLE_STATS, 0, '');
 });
 }
 </script>

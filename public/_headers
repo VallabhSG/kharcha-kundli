@@ -3,7 +3,7 @@
 # rules with a comma, so set each header in one rule only. index.html and wrapped.js keep Pages' default
 # Cache-Control (max-age=0, must-revalidate), so a deploy shows up on the next visit.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-9CnT+Onj/LfZLcvMZOkd4cFECfJEFfoDn24bSEk6ACg='; style-src 'sha256-M4HH3Y3X51ZWosNuYiQBM8siuYBYiXMUNBPb0QQrtss='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-aTRbBjjVgDx+6KuUECY3fABSk2+LPGoKQiyH1mlWfi4='; style-src 'sha256-JFZW9JtF1WesWyi1hvisgjhNRo8xwRlIyTkWR37DD3M='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()

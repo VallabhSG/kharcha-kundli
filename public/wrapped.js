@@ -1,8 +1,8 @@
 // Kharcha Kundli parser: statement text -> Txn[] -> Stats. Classic script, no DOM.
 // Contract: CLAUDE.md "Code contract". Formats: docs/formats.md. Tests: node check.js
 
-// Only the four contract names become globals; helpers stay private so index.html can reuse any name.
-var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
+// Only the contract names become globals; helpers stay private so index.html can reuse any name.
+var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT } = (function () {
   var SAMPLE_STATS = {
     year: 2026,
     count: 1284,
@@ -15,7 +15,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
       12400, 20800, 8900, 7400, 8200, 11600, 24580, 30500, 48900, 61240, 13200, 8460],
     late: { amt: 14920, count: 37, food: 10870, quick: 4050 },
     biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15) }, // a business: people never show here
-    first: { hour: 8, name: 'Ramesh' }, // 1 Jan, 8:12 AM chai
+    first: { hour: 8, min: 12, name: 'Ramesh' }, // 1 Jan, 8:12 AM chai
+    weekday: [212, 168, 171, 165, 178, 186, 204], // Sun..Sat
+    kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, person: 520, other: 379 },
+    median: 118,
+    type: { clock: 'night', rhythm: 'steady', circle: 'brands', ticket: 'chhutta', code: 'night-steady-brands-chhutta' },
+    flavor: 'food',
     streak: { days: 23, from: new Date(2026, 9, 12), to: new Date(2026, 10, 3) },
     deliveryBreak: 19,
     people: 143,
@@ -24,6 +29,35 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
     impulse: 52300,
     impulseCount: 180,
     persona: 'midnight-snacker',
+  };
+
+  // ?demo=2: a contrasting Daily Commuter year (Uber on top, 8 AM peak, long streak, hardly any late nights).
+  var SAMPLE_STATS_ALT = {
+    year: 2026,
+    count: 742,
+    total: 215180,
+    topSpend: { name: 'Uber', amt: 46880, count: 214, kind: 'ride', person: false },
+    topPerson: { name: 'Suresh', amt: 4120, count: 61 },
+    peakHour: 8,
+    // morning and evening commute peaks; sums to total
+    hourly: [0, 0, 0, 0, 0, 120, 1840, 14620, 38450, 22310, 9870, 6240,
+      11380, 9650, 5120, 4380, 6910, 14260, 26940, 22150, 13480, 6820, 640, 0],
+    late: { amt: 640, count: 2, food: 640, quick: 0 },
+    biggest: { name: 'IRCTC', amount: 4860, date: new Date(2026, 9, 18, 7, 42) },
+    first: { hour: 7, min: 48, name: 'Uber' },
+    weekday: [40, 138, 141, 136, 139, 128, 20],
+    kinds: { food: 52, quick: 12, shop: 41, ride: 268, travel: 9, sub: 12, bill: 30, person: 236, other: 82 },
+    median: 180,
+    type: { clock: 'day', rhythm: 'steady', circle: 'brands', ticket: 'bada', code: 'day-steady-brands-bada' },
+    flavor: 'ride',
+    streak: { days: 61, from: new Date(2026, 7, 3), to: new Date(2026, 9, 2) },
+    deliveryBreak: 27,
+    people: 58,
+    firstDate: new Date(2026, 0, 2, 7, 48),
+    lastDate: new Date(2026, 11, 8, 19, 5),
+    impulse: 14980,
+    impulseCount: 64,
+    persona: 'commuter',
   };
 
   // pdf.js items -> one string per visual row: sort by y (top first), chain items within 3pt into a row, x-sort each row.
@@ -343,6 +377,17 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
     return Object.values(m).sort((a, b) => b.amt - a.amt);
   }
 
+  // 16 spending types (GLOSSARY.md): four traits, each one plain cut-off. Tuned on 100 fixture years (E1g): the most
+  // common type is 31% of them, mostly tiny synthetic files; 26% among years with 20+ payments.
+  // ponytail: clock. Day is a peak hour from 6 AM to 5:59 PM. Bank uploads have no hours, so they all read as day.
+  var DAY_FROM = 6, DAY_TO = 17;
+  // ponytail: rhythm. Steady means paying someone 14 days in a row at least once. Short statements rarely get there.
+  var STEADY_DAYS = 14;
+  // ponytail: circle. People means half or more of the payments go to people; it leans on isPerson's keyword guess.
+  var PEOPLE_SHARE = 0.5;
+  // ponytail: ticket. Chhutta means the typical (median) payment is under ₹150, about a snack or an auto ride.
+  var CHHUTTA_BELOW = 150;
+
   function buildStats(txns) {
     // Dedupe only on equal UPI ref (an app and a bank statement can both carry a payment); timed copies sort first and win.
     // Same-minute repeats without a shared ref are real payments (P3).
@@ -384,7 +429,10 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
       hourly,
       late: { amt: sum(late), count: late.length, food: sum(late.filter((t) => t.kind === 'food')), quick: sum(late.filter((t) => t.kind === 'quick')) },
       biggest: big && { name: big.name, amount: big.amount, date: big.date },
-      first: { hour: out[0].hour, name: unnamed(out[0]) ? null : shown(out[0]) },
+      first: { hour: out[0].hour, min: out[0].hour === null ? null : out[0].date.getMinutes(), name: unnamed(out[0]) ? null : shown(out[0]) },
+      weekday: out.reduce((w, t) => (w[t.date.getDay()]++, w), Array(7).fill(0)), // 0 = Sunday
+      kinds: out.reduce((k, t) => (k[t.kind || (isPerson(t) ? 'person' : 'other')]++, k),
+        { food: 0, quick: 0, shop: 0, ride: 0, travel: 0, sub: 0, bill: 0, person: 0, other: 0 }),
       streak: { days: best[1] - best[0] + 1, from: dayOf(best[0]), to: dayOf(best[1]) },
       deliveryBreak: impulse.length < 10 ? null : gap,
       people: byPayee(people).length,
@@ -393,7 +441,18 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
       impulse: sum(impulse),
       impulseCount: impulse.length,
     };
-    // Persona: the first rule that fits wins, checked in this order (shares are of the year's payment count n):
+    var am = out.map((t) => t.amount).sort((x, y) => x - y), mid = n >> 1;
+    s.median = r2(n % 2 ? am[mid] : (am[mid - 1] + am[mid]) / 2);
+    var tp = {
+      clock: s.peakHour === null || (s.peakHour >= DAY_FROM && s.peakHour <= DAY_TO) ? 'day' : 'night',
+      rhythm: s.streak.days >= STEADY_DAYS ? 'steady' : 'bursty',
+      circle: s.kinds.person / n >= PEOPLE_SHARE ? 'people' : 'brands',
+      ticket: s.median < CHHUTTA_BELOW ? 'chhutta' : 'bada',
+    };
+    tp.code = [tp.clock, tp.rhythm, tp.circle, tp.ticket].join('-');
+    s.type = tp;
+    s.flavor = s.topSpend ? (s.topSpend.person ? 'person' : s.topSpend.kind) : null;
+    // Persona (old, 8 values; goes once cards 9 and 10 use type): the first rule that fits wins, checked in this order (shares are of the year's payment count n):
     //   1 midnight-snacker  10+ late food/quick orders, and they are 20%+ of all food/quick orders
     //   2 delivery-devotee  food/quick orders are 15%+ of payments
     //   3 commuter          24+ ride payments (twice a month) and 10%+ of payments
@@ -415,7 +474,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
     return s;
   }
 
-  return { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS };
+  return { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT };
 })();
 
-if (typeof module === 'object') module.exports = { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS };
+if (typeof module === 'object') module.exports = { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT };

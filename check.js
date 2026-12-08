@@ -1,6 +1,6 @@
 // node check.js — tests for wrapped.js. Fixtures are synthetic, built from docs/formats.md examples.
 const assert = require('assert');
-const { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = require('./public/wrapped.js');
+const { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT } = require('./public/wrapped.js');
 
 let failed = 0;
 function test(name, fn) {
@@ -25,6 +25,10 @@ test('SAMPLE_STATS passes every "Shows when" gate of the 10 cards', () => {
   assert.ok(s.biggest && s.biggest.amount > 0 && s.biggest.date instanceof Date); // 8 biggest, a business
   assert.ok(PERSONAS.includes(s.persona));                             // 9 personality
   assert.ok(s.people > 0);                                             // 10 summary grid line
+  // D5: weekday and kinds both add up to the payment count; first.min goes with firstDate
+  assert.strictEqual(s.weekday.reduce((a, b) => a + b), s.count);
+  assert.strictEqual(Object.values(s.kinds).reduce((a, b) => a + b), s.count);
+  assert.strictEqual(s.first.min, s.firstDate.getMinutes());
   assert.ok(s.impulse >= s.late.amt && s.impulseCount >= s.late.count); // end screen
   // D2 fields stay consistent with the rest
   assert.strictEqual(s.hourly.length, 24);
@@ -640,7 +644,7 @@ test('app + bank upload: the same UTR counts once and keeps the app copy\'s time
   const st = buildStats(app.concat(sbi));
   assert.deepStrictEqual([st.count, st.total, st.hourly[21], st.topSpend.name], [2, 290, 250, 'Swiggy']);
   const only = buildStats(sbi);
-  assert.deepStrictEqual([only.count, only.peakHour, only.first.hour, only.late.count], [2, null, null, 0]);
+  assert.deepStrictEqual([only.count, only.peakHour, only.first.hour, only.first.min, only.late.count], [2, null, null, null, 0]);
 });
 
 // ---------- buildStats ----------
@@ -681,7 +685,13 @@ const YEAR_STATS = {
   hourly: [0, 0, 0, 300, 200, 0, 0, 0, 65, 0, 50000, 0, 800, 0, 0, 0, 0, 0, 0, 0, 0, 600, 450, 900],
   late: { amt: 750, count: 2, food: 450, quick: 300 },
   biggest: { name: 'Uber', amount: 900, date: new Date(2026, 5, 1, 23, 30) }, // rent to PRIYA is a person: never shown
-  first: { hour: 8, name: 'RAMESH' },
+  first: { hour: 8, min: 10, name: 'RAMESH' },
+  //        Sun Mon Tue Wed Thu Fri Sat   (1 Jan 2026 is a Thursday)
+  weekday: [3, 3, 1, 3, 2, 0, 0],
+  kinds: { food: 2, quick: 2, shop: 0, ride: 1, travel: 0, sub: 0, bill: 0, person: 6, other: 1 }, // other: the kirana store
+  median: 375, // 12 amounts: the middle two are 300 and 450
+  type: { clock: 'day', rhythm: 'bursty', circle: 'people', ticket: 'bada', code: 'day-bursty-people-bada' }, // peak 10 AM, 4-day streak, 6/12 to people
+  flavor: 'food',
   streak: { days: 4, from: new Date(2026, 4, 10), to: new Date(2026, 4, 13) },
   deliveryBreak: null, // only 4 food/quick orders
   people: 2, // RAMESH KUMAR (two spellings) and PRIYA SHARMA
@@ -740,7 +750,7 @@ test('P4: masked-account payments count but name no card; a masked last-4 matchi
   assert.deepStrictEqual(txns.map((t) => [t.name, t.amount]), [['XXXXXX5678', 25000], ['Swiggy', 300]]);
   const st = buildStats(txns);
   assert.deepStrictEqual([st.count, st.total, st.topSpend.name, st.biggest.name, st.topPerson, st.people, st.first],
-    [2, 25300, 'Swiggy', 'Swiggy', null, 0, { hour: 8, name: null }]);
+    [2, 25300, 'Swiggy', 'Swiggy', null, 0, { hour: 8, min: 0, name: null }]);
   // older PhonePe CSV: the instrument cell is a bare "XXXXXX7512"
   const csv = [PHONEPE_HEAD,
     T('2025-01-05', '08:56', 'Paid to XXXXXXXX7512', 'T1', '5005xxxx', 'Debit', 'XXXXXX7512', '6514.00'),
@@ -760,6 +770,7 @@ const day = (i) => `2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (
 const at = (d, hm) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()} ${hm}`;
 const weekday = (i) => new Date(2026, 0, 5 + Math.floor(i / 5) * 7 + (i % 5)); // Mon 5 Jan 2026 onwards
 const saturday = (i) => new Date(2026, 0, 3 + 7 * i);
+const at2 = (d) => at(d, '10:00');
 
 test('persona rules: midnight-snacker, delivery-devotee, chai-loyalist, calm-spender', () => {
   const kirana = times(60, (i) => tx(at(weekday(i), '18:00'), 300, 'SHARMA KIRANA STORE'));
@@ -773,6 +784,34 @@ test('persona rules: midnight-snacker, delivery-devotee, chai-loyalist, calm-spe
   // 30 chai payments to one person out of 90
   assert.strictEqual(p([...kirana, ...times(30, (i) => tx(`${day(i)} 08:00`, 15, 'RAMESH KUMAR'))]), 'chai-loyalist');
   assert.strictEqual(p(kirana), 'calm-spender');
+});
+
+test('spending type: each trait\'s cut-off at its boundary (16 types)', () => {
+  const at = (h) => buildStats([tx(`2026-03-03 ${String(h).padStart(2, '0')}:30`, 300, 'Swiggy', 'food')]).type.clock;
+  assert.deepStrictEqual([5, 6, 17, 18, 23].map(at), ['night', 'day', 'day', 'night', 'night']); // day is 6 AM to 5:59 PM
+  const bankOnly = buildStats([{ date: new Date(2026, 2, 3), hour: null, amount: 300, dir: 'out', name: 'Swiggy', kind: 'food', ref: null }]);
+  assert.strictEqual(bankOnly.type.clock, 'day'); // no hours (bank statement): day
+  const run = (n) => buildStats(times(n, (i) => tx(at2(new Date(2026, 0, 1 + i)), 300, 'Swiggy', 'food'))).type.rhythm;
+  assert.deepStrictEqual([run(13), run(14)], ['bursty', 'steady']); // 14 days in a row
+  const mix = (people, biz) => buildStats([...times(people, (i) => tx(`2026-01-0${i + 1} 10:00`, 300, 'RAMESH KUMAR')),
+    ...times(biz, (i) => tx(`2026-02-0${i + 1} 10:00`, 300, 'Swiggy', 'food'))]).type.circle;
+  assert.deepStrictEqual([mix(2, 2), mix(1, 2)], ['people', 'brands']); // half or more of payments to people
+  const med = (amts) => { const st = buildStats(amts.map((a, i) => tx(`2026-01-0${i + 1} 10:00`, a, 'Swiggy', 'food'))); return [st.median, st.type.ticket]; };
+  assert.deepStrictEqual([med([100, 149.99, 200]), med([100, 150, 200]), med([100, 200])], [[149.99, 'chhutta'], [150, 'bada'], [150, 'bada']]);
+  const st = buildStats([tx('2026-01-01 22:30', 60, 'RAMESH KUMAR')]);
+  assert.deepStrictEqual([st.type.code, st.flavor], ['night-bursty-people-chhutta', 'person']); // all-person year
+  assert.strictEqual(buildStats([tx('2026-01-01 10:00', 900, 'Apollo Pharmacy')]).flavor, null); // no topSpend
+});
+
+test('the two demo samples land on different spending types: night-leaning vs day-leaning', () => {
+  assert.deepStrictEqual([SAMPLE_STATS.type.code, SAMPLE_STATS.flavor], ['night-steady-brands-chhutta', 'food']);
+  assert.deepStrictEqual([SAMPLE_STATS_ALT.type.code, SAMPLE_STATS_ALT.flavor], ['day-steady-brands-bada', 'ride']);
+  for (const x of [SAMPLE_STATS, SAMPLE_STATS_ALT]) {
+    const t = x.type;
+    assert.strictEqual(t.code, [t.clock, t.rhythm, t.circle, t.ticket].join('-'));
+    assert.strictEqual(t.ticket, x.median < 150 ? 'chhutta' : 'bada');
+    assert.strictEqual(t.circle, x.kinds.person / x.count >= 0.5 ? 'people' : 'brands');
+  }
 });
 
 test('persona rules: commuter, subscriber, weekend-spender, chhutta-king', () => {
@@ -795,7 +834,7 @@ test('streak and deliveryBreak: longest run of payment days (across a month end)
   const s = buildStats(list);
   assert.deepStrictEqual(s.streak, { days: 7, from: new Date(2026, 0, 29), to: new Date(2026, 1, 4) });
   assert.strictEqual(s.deliveryBreak, 41); // 2 Feb -> 15 Mar
-  assert.deepStrictEqual(s.first, { hour: 20, name: 'Swiggy' });
+  assert.deepStrictEqual(s.first, { hour: 20, min: 0, name: 'Swiggy' });
   assert.strictEqual(buildStats(list.slice(1)).deliveryBreak, null); // 9 orders: too few to call it a break
 });
 
@@ -816,7 +855,7 @@ test('spotlight exclusion: sensitive merchants never become topSpend, biggest or
   assert.deepStrictEqual([only.topSpend, only.biggest], [null, null]); // nothing safe to show: card 3 and 8 skip
   // a sensitive first payment keeps its hour but loses its name; no later payment is swapped in
   assert.deepStrictEqual(buildStats([tx('2026-01-01 08:12', 500, 'Apollo Pharmacy'), tx('2026-01-02 09:00', 300, 'Swiggy', 'food')]).first,
-    { hour: 8, name: null });
+    { hour: 8, min: 12, name: null });
 });
 
 test('privacy: people cut to first name (honorifics dropped), businesses whole; all-person year still has a topSpend', () => {
@@ -832,9 +871,25 @@ test('privacy: people cut to first name (honorifics dropped), businesses whole; 
   assert.ok(!JSON.stringify(people).includes('SHARMA') && !JSON.stringify(people).includes('KUMAR'));
 });
 
+test('SAMPLE_STATS_ALT is a consistent Daily Commuter year: Uber on top, 8 AM peak, long streak, few late nights', () => {
+  const s = SAMPLE_STATS_ALT;
+  assert.deepStrictEqual([s.persona, s.topSpend.name, s.topSpend.kind, s.peakHour], ['commuter', 'Uber', 'ride', 8]);
+  assert.ok(s.streak.days >= 30 && s.late.count < 3 && s.late.count < SAMPLE_STATS.late.count);
+  assert.strictEqual(Math.round((s.streak.to - s.streak.from) / 864e5) + 1, s.streak.days);
+  assert.strictEqual(s.hourly.reduce((a, b) => a + b), s.total);
+  assert.strictEqual(s.hourly.indexOf(Math.max(...s.hourly)), s.peakHour);
+  assert.strictEqual(s.weekday.reduce((a, b) => a + b), s.count);
+  assert.strictEqual(Object.values(s.kinds).reduce((a, b) => a + b), s.count);
+  assert.strictEqual(s.kinds.food + s.kinds.quick, s.impulseCount);
+  assert.ok(s.kinds.ride >= s.topSpend.count && s.first.min === s.firstDate.getMinutes());
+  // the persona rules in buildStats would pick commuter: not a snacker or devotee, rides 24+ and 10%+
+  assert.ok(s.impulseCount < 0.15 * s.count && s.kinds.ride >= 24 && s.kinds.ride >= 0.1 * s.count);
+});
+
 test('SAMPLE_STATS has exactly the keys buildStats returns', () => {
   const keys = (o) => Object.keys(o).sort().map((k) => (o[k] && o[k].constructor === Object ? k + '{' + keys(o[k]) + '}' : k)).join();
   assert.strictEqual(keys(SAMPLE_STATS), keys(buildStats(YEAR)));
+  assert.strictEqual(keys(SAMPLE_STATS_ALT), keys(buildStats(YEAR)));
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
