@@ -1,0 +1,801 @@
+// node check.js — tests for wrapped.js. Fixtures are synthetic, built from docs/formats.md examples.
+const assert = require('assert');
+const { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = require('./public/wrapped.js');
+
+let failed = 0;
+function test(name, fn) {
+  try { fn(); console.log('ok  ', name); }
+  catch (e) { failed++; console.log('FAIL', name, '\n    ', e.message.split('\n').join('\n     ')); }
+}
+const T = (...cells) => cells.join('\t'); // a CSV/XLSX row as index.html hands it over
+const ymdh = (t) => t.date && [t.date.getFullYear(), t.date.getMonth() + 1, t.date.getDate(), t.hour, t.date.getMinutes()];
+
+// ---------- SAMPLE_STATS ----------
+const PERSONAS = ['midnight-snacker', 'delivery-devotee', 'commuter', 'chai-loyalist', 'subscriber', 'weekend-spender', 'chhutta-king', 'calm-spender'];
+test('SAMPLE_STATS passes every "Shows when" gate of the 10 cards', () => {
+  const s = SAMPLE_STATS;
+  assert.ok(s.year > 2000 && s.first.name && s.first.hour === s.firstDate.getHours()); // 1 intro + first payment
+  assert.ok(s.count > 0 && s.total > 0);                               // 2 total
+  assert.ok(s.topSpend.name && s.topSpend.count > 0 && s.topSpend.amt / 250 >= 2 && s.topSpend.kind === 'food' && s.topSpend.person === false); // 3
+  assert.ok(s.topPerson.count >= 3 && !/\s/.test(s.topPerson.name));   // 4 most loyal, first name only
+  assert.ok(s.peakHour >= 0 && s.peakHour <= 23);                      // 5 peak hour
+  assert.ok(s.late.count >= 3 && s.late.amt > 0);                      // 6 after 10 PM
+  assert.ok(s.streak.days >= 3 && s.deliveryBreak > 0 && s.streak.from < s.streak.to); // 7 streak + break line
+  assert.strictEqual(Math.round((s.streak.to - s.streak.from) / 864e5) + 1, s.streak.days);
+  assert.ok(s.biggest && s.biggest.amount > 0 && s.biggest.date instanceof Date); // 8 biggest, a business
+  assert.ok(PERSONAS.includes(s.persona));                             // 9 personality
+  assert.ok(s.people > 0);                                             // 10 summary grid line
+  assert.ok(s.impulse >= s.late.amt && s.impulseCount >= s.late.count); // end screen
+  // D2 fields stay consistent with the rest
+  assert.strictEqual(s.hourly.length, 24);
+  assert.strictEqual(s.hourly.reduce((a, b) => a + b), s.total);
+  assert.strictEqual(s.hourly.indexOf(Math.max(...s.hourly)), s.peakHour);
+  assert.ok(s.hourly[20] > s.hourly[9] && s.hourly[21] > s.hourly[13]); // evening peak
+  assert.ok(s.late.food + s.late.quick === s.late.amt && s.late.food > s.late.quick);
+  assert.ok(s.firstDate < s.lastDate && s.firstDate.getFullYear() === s.year && s.lastDate.getFullYear() === s.year);
+});
+
+// ---------- linesFromPdfItems ----------
+// pdf.js item: { str, transform: [a, b, c, d, x, y], width, hasEOL }; y origin is bottom-left.
+const item = (str, x, y) => ({ str, transform: [1, 0, 0, 1, x, y], width: str.length * 5, hasEOL: false });
+
+test('linesFromPdfItems: groups items by y (±2pt), top to bottom, left to right; drops blanks', () => {
+  const items = [
+    item('₹101', 500, 700.4),
+    item('May 31, 2026', 40, 700),
+    item(' ', 300, 700),
+    item('Paid to YOGITHA FILLING STATION', 150, 701.5),
+    item('DEBIT', 420, 699),
+    item('07:26 pm', 40, 685),
+    item('Transaction ID T2605311926491470595875', 150, 684),
+  ];
+  assert.deepStrictEqual(linesFromPdfItems(items), [
+    'May 31, 2026 Paid to YOGITHA FILLING STATION DEBIT ₹101',
+    '07:26 pm Transaction ID T2605311926491470595875',
+  ]);
+});
+
+// ---------- parseLines ----------
+// compact view of a Txn: [y, m, d, hour, minute, amount, dir, name, kind]
+const flat = (txns) => txns.map((t) => [...ymdh(t), t.amount, t.dir, t.name, t.kind]);
+
+const PHONEPE_HEAD = T('Date', 'Time', 'Transaction Details', 'Transaction ID', 'UTR', 'Transaction Type', 'Credit/debit instrument', 'Amount');
+test('PhonePe CSV (2026): header-mapped rows, preamble and footer ignored, brand mapped', () => {
+  const lines = [
+    'Transaction Statement for 98XXXXXX10',
+    T('Duration', '01 Sep, 2026 - 30 Sep, 2026'),
+    '',
+    PHONEPE_HEAD,
+    T('Sep 25, 2026', '06:33 PM', 'Paid to SWIGGY', 'T2609251833xxxxxxxxxxx', '6123xxxxxxxx', 'DEBIT', 'Paid by XXXXXXXXXX1234', '380'),
+    T('Sep 24, 2026', '10:52 AM', 'Received from RAHUL S', 'T2609241052xxxxxxxxxxx', '6122xxxxxxxx', 'CREDIT', 'Credited to XXXXXXXXXX1234', '1500.50'),
+    'This is an automatically generated statement. ...',
+  ];
+  assert.deepStrictEqual(flat(parseLines(lines)), [
+    [2026, 9, 25, 18, 33, 380, 'out', 'Swiggy', 'food'],
+    [2026, 9, 24, 10, 52, 1500.5, 'in', 'RAHUL S', null],
+  ]);
+});
+
+test('PhonePe CSV (older): ISO dates, tab-prefixed 24h time, mixed-case type, date+time in one cell', () => {
+  const lines = [
+    PHONEPE_HEAD,
+    T('2025-01-05', '\t08:56', 'Paid to SHARMA KIRANA STORE', 'T2501050856xxxx', '5005xxxx', 'Debit', 'XXXXXX7512', '6514.00'),
+    T('2020-12-24 15:32', '', 'Received from ANITA DESAI', 'T2012241532xxxx', '5355xxxx', 'Credit', 'Account', '200.00'),
+  ];
+  assert.deepStrictEqual(flat(parseLines(lines)), [
+    [2025, 1, 5, 8, 56, 6514, 'out', 'SHARMA KIRANA STORE', null],
+    [2020, 12, 24, 15, 32, 200, 'in', 'ANITA DESAI', null],
+  ]);
+});
+
+test('PhonePe PDF: blocks by date anchor, both label eras, wrapped/reordered row, garbled ₹, refund in, self-transfer out', () => {
+  const lines = [
+    'Transaction Statement for 98XXXXXX10',
+    'Sep 01, 2026 - Sep 30, 2026',
+    'Date Transaction Details Type Amount',
+    'Sep 30, 2026 Paid to YOGITHA FILLING STATION DEBIT ₹101',
+    '07:26 pm Transaction ID T2609301926491470595875',
+    'UTR No. 4118xxxxxxxx',
+    'Paid by XXXX2090',
+    // payee wrapped over two lines, so Type/Amount sit between "Paid to" and the name; ₹ mis-decoded; no colon in time
+    'Sept 29, 2026 Paid to DEBIT â‚¹1,250.50',
+    '0905 pm Bundl Technologies Private',
+    'Limited',
+    'Transaction ID T2609292105xxxxxxxxxxx',
+    'Paid by XXXX2090',
+    'Page 1 of 2',
+    'Sep 3, 2026 Refund from Amazon CREDIT `599',
+    '10:15 am Transaction ID T2609031015xxxxxxxxxxx',
+    'Credited to XXXX2090',
+    'Sep 2, 2026 Transfer to XXXX1452 DEBIT ₹5,000',
+    '11:00 am Transaction ID T2609021100xxxxxxxxxxx',
+    'Paid by XXXX2090',
+    // ≤2023 labels
+    'Jun 1, 2026 Paid to RAMESH KUMAR Debit INR 600.00',
+    '11:19 AM Transaction ID : T2606011119xxxxxxxxxxx',
+    'UTR No : 3155xxxxxxxx',
+    'Debited from XX1234',
+    'This is an automatically generated statement.',
+  ];
+  assert.deepStrictEqual(flat(parseLines(lines)), [
+    [2026, 9, 30, 19, 26, 101, 'out', 'YOGITHA FILLING STATION', null],
+    [2026, 9, 29, 21, 5, 1250.5, 'out', 'Swiggy', 'food'],
+    [2026, 9, 3, 10, 15, 599, 'in', 'Amazon', 'shop'],
+    [2026, 6, 1, 11, 19, 600, 'out', 'RAMESH KUMAR', null],
+  ]);
+});
+
+test('linesFromPdfItems: per-glyph items join without spaces; a real gap becomes one space', () => {
+  const glyphs = [...'Paid'].map((c, i) => item(c, 150 + i * 5, 700)).concat(item('to', 175, 700));
+  assert.deepStrictEqual(linesFromPdfItems(glyphs), ['Paid to']);
+});
+
+test('Google Pay PDF: summary ignored, received row keeps dir in, wrapped name, lakh grouping, missing/garbled ₹, self transfer dropped', () => {
+  const lines = [
+    'Transaction statement',
+    '98XXXXXX84, someone@gmail.com',
+    'Transaction statement period Sent Received',
+    '01 May 2026 - 31 October 2026 ₹2,68,038.33 ₹91,511',
+    'Date & time Transaction details Amount',
+    '03 May, 2026 Paid to Selva Mani ₹100',
+    '10:49 AM UPI Transaction ID: 612375013035',
+    'Paid by State Bank of India 9998',
+    '12 May, 2026 Received from Velmurugan P ₹1,50,000',
+    '03:44 PM UPI Transaction ID: 123011101569',
+    'Paid to State Bank of India 9998', // instrument line of a received row: must not flip dir
+    'Page 1 of 33',
+    '14 Sept, 2026 Paid to Zepto Marketplace Pr â‚¹432',
+    '11:58 PM UPI Transaction ID: 612375013036',
+    'Paid by State Bank of India 9998',
+    '15 Sep, 2026 Self transfer to HDFC Bank 1234 ₹20,000',
+    '09:00 AM UPI Transaction ID: 612375013037',
+    'Paid by State Bank of India 9998',
+    '20 Oct, 2026 Paid to BLINK COMMERCE PRIVATE ₹349',
+    '12:30 AM LIMITED',
+    'UPI Transaction ID: 612375013038',
+    'Paid by State Bank of India 9998',
+    '21 Oct, 2026 Paid to Shop 24 40', // ₹ dropped entirely, digits in the name
+    '07:05 AM UPI Transaction ID: 612375013039',
+    'Paid by State Bank of India 9998',
+  ];
+  assert.deepStrictEqual(flat(parseLines(lines)), [
+    [2026, 5, 3, 10, 49, 100, 'out', 'Selva Mani', null],
+    [2026, 5, 12, 15, 44, 150000, 'in', 'Velmurugan P', null],
+    [2026, 9, 14, 23, 58, 432, 'out', 'Zepto', 'quick'],
+    [2026, 10, 20, 0, 30, 349, 'out', 'Blinkit', 'quick'],
+    [2026, 10, 21, 7, 5, 40, 'out', 'Shop 24', null],
+  ]);
+});
+
+test('Paytm XLSX: DD/MM/YYYY (not US), signed amounts, "Bank Of Baroda - 63" ignored, recharge is a bill', () => {
+  const lines = [
+    T('Date', 'Time', 'Transaction Details', 'Your Account', 'Amount', 'UPI Ref No.', 'Order ID', 'Remarks', 'Tags', 'Comment'),
+    T('08/07/2025', '13:48:35', 'Paid to Lava M*** G***', 'Bank Of Baroda - 63', '-22.00', '6874890xxxxx', '', '', '#🥘 Food', ''),
+    T('05/05/2025', '09:10:02', 'Received from Aakash A*** Y***', 'Bank Of Baroda - 63', '+1,000.00', '6874000xxxxx', '', '', '', ''),
+    T('07/07/2025', '21:19:50', 'Money sent to Ashay P*** B***', 'Bank Of Baroda - 63', '-500.00', '6874684xxxxx', '', '', '#💵 Transfers', ''),
+    T('01/07/2025', '22:05:11', 'Recharge of Jio Prepaid 98XXXXXX10', 'Bank Of Baroda - 63', '-349.00', '6874111xxxxx', '25506606805', '', '', ''),
+  ];
+  assert.deepStrictEqual(flat(parseLines(lines)), [
+    [2025, 7, 8, 13, 48, 22, 'out', 'Lava M*** G***', null],
+    [2025, 5, 5, 9, 10, 1000, 'in', 'Aakash A*** Y***', null],
+    [2025, 7, 7, 21, 19, 500, 'out', 'Ashay P*** B***', null],
+    [2025, 7, 1, 22, 5, 349, 'out', 'Mobile recharge', 'bill'],
+  ]);
+});
+
+test('Paytm XLSX: 2026 extra column mapped by header name; re-saved file with Excel serial date and time', () => {
+  const lines = [
+    T('Date', 'Time', 'Transaction Details', 'Other Transaction Details (UPI ID or A/c No)', 'Your Account', 'Amount', 'UPI Ref No.'),
+    T('03/02/2026', '20:01:00', 'Paid to Roppen Transportation Services', 'rapido@ybl', 'HDFC Bank - 12', '-118.00', '6100xxxxxxxx'),
+    T('45846', '0.5754050926', 'Paid to SWIGGY', 'swiggy@ybl', 'HDFC Bank - 12', '-380.00', '6100xxxxxxxx'), // 08/07/2025 13:48:35
+  ];
+  assert.deepStrictEqual(flat(parseLines(lines)), [
+    [2026, 2, 3, 20, 1, 118, 'out', 'Rapido', 'ride'],
+    [2025, 7, 8, 13, 48, 380, 'out', 'Swiggy', 'food'],
+  ]);
+});
+
+test('failed, reversed and pending payments are dropped (PDF block and CSV Status column)', () => {
+  const pdf = [
+    '04 May, 2026 Paid to Selva Mani ₹100',
+    '10:49 AM UPI Transaction ID: 612375013040',
+    'Paid by State Bank of India 9998 Failed',
+    'Sep 5, 2026 Paid to SWIGGY DEBIT ₹380',
+    '09:12 pm Transaction ID T2609052112xxxxxxxxxxx Reversed',
+    '05 May, 2026 Paid to Selva Mani ₹60',
+    '11:00 AM UPI Transaction ID: 612375013041',
+    'Paid by State Bank of India 9998',
+  ];
+  assert.deepStrictEqual(parseLines(pdf).map((t) => t.amount), [60]);
+  const csv = [
+    T('Date', 'Time', 'Transaction Details', 'Transaction Type', 'Amount', 'Status'),
+    T('Sep 25, 2026', '06:33 PM', 'Paid to SWIGGY', 'DEBIT', '380', 'FAILED'),
+    T('Sep 25, 2026', '06:40 PM', 'Paid to SWIGGY', 'DEBIT', '390', 'PENDING'),
+    T('Sep 25, 2026', '06:45 PM', 'Paid to SWIGGY', 'DEBIT', '400', 'SUCCESS'),
+  ];
+  assert.deepStrictEqual(parseLines(csv).map((t) => t.amount), [400]);
+});
+
+test('brand map: legal entities become brands with a kind; look-alikes do not', () => {
+  const row = (who) => T('Sep 25, 2026', '06:33 PM', 'Paid to ' + who, 'DEBIT', '100');
+  const got = parseLines([T('Date', 'Time', 'Transaction Details', 'Transaction Type', 'Amount'), ...[
+    'BUNDL TECHNOLOGIES PRIVATE LIMITED', 'Eternal Limited', 'ZOMATO PAYMENTS', 'GROFERS INDIA PRIVATE LIMITED',
+    'Swiggy Instamart', 'KiranaKart Technologies Private Limited', 'ANI TECHNOLOGIES PVT LTD', 'Roppen Transportation Services',
+    'Uber India Systems', 'Jubilant FoodWorks', 'IRCTC', 'NETFLIX', 'Meghana Biryani House', 'COLABA CAFE', 'NICOLA SUPER',
+  ].map(row)]).map((t) => t.name + ':' + t.kind);
+  assert.deepStrictEqual(got, [
+    'Swiggy:food', 'Zomato:food', 'Zomato:food', 'Blinkit:quick',
+    'Swiggy Instamart:quick', 'Zepto:quick', 'Ola:ride', 'Rapido:ride',
+    'Uber:ride', "Domino's:food", 'IRCTC:travel', 'Netflix:sub', 'Meghana Biryani House:food', 'COLABA CAFE:food', 'NICOLA SUPER:null',
+  ]);
+});
+
+test('P1: tab rows take the amount from the Amount cell, not a "Bank - <last4>" fragment in the details', () => {
+  const lines = [T('Date', 'Time', 'Transaction Details', 'Amount'), T('03/02/2026', '20:01:00', 'Paid to Ravi Kumar, SBI - 4321', '250.00')];
+  assert.deepStrictEqual(parseLines(lines).map((t) => [t.amount, t.dir]), [[250, 'out']]);
+});
+
+test('P2: Paytm "Transferred to" with an unsigned amount is a self-transfer and is dropped', () => {
+  const lines = [
+    T('Date', 'Time', 'Transaction Details', 'Other Transaction Details (UPI ID or A/c No)', 'Your Account', 'Amount', 'UPI Ref No.'),
+    T('04/02/2026', '10:00:00', 'Transferred to Asha Rao, HDFC Bank - 1234', 'XXXX1234', 'SBI - 63', '5,000.00', '6100xxxxxxxx'),
+    T('04/02/2026', '10:05:00', 'Transferred to Asha Rao, HDFC Bank - 1234', 'XXXX1234', 'SBI - 63', '-700.00', '6100xxxxxxxx'),
+    T('04/02/2026', '11:00:00', 'Money sent to Ashay P*** B***', 'ashay@ybl', 'SBI - 63', '-500.00', '6100xxxxxxxx'),
+  ];
+  assert.deepStrictEqual(parseLines(lines).map((t) => [t.amount, t.dir]), [[700, 'out'], [500, 'out']]);
+});
+
+// ---------- bank statements (E1c): synthetic rows shaped like docs/formats.md §5 ----------
+// compact bank Txn: [y, m, d, hour, amount, dir, name, kind, ref]
+const bank = (lines) => parseLines(lines).map((t) => [t.date.getFullYear(), t.date.getMonth() + 1, t.date.getDate(), t.hour, t.amount, t.dir, t.name, t.kind, t.ref]);
+
+test('bank SBI PDF: date and year wrap, name split mid-word (SWIGG/Y), TO/BY TRANSFER direction, ref from UPI/DR/<rrn>', () => {
+  assert.deepStrictEqual(bank([
+    'Txn Date Value Date Description Ref No./Cheque No. Debit Credit Balance',
+    '12 Aug 12 Aug TO TRANSFER- 250.00 1,23,456.78',
+    '2026 2026 UPI/DR/422512345678/SWIGG',
+    'Y /YESB/swiggy@yb/UPI-',
+    '13 Aug 13 Aug BY TRANSFER- 1,000.00 1,24,456.78',
+    '2026 2026 UPI/CR/422598765432/RAHUL KU',
+    '/SBIN/rahul@oksbi/UPI-',
+  ]), [
+    [2026, 8, 12, null, 250, 'out', 'Swiggy', 'food', '422512345678'],
+    [2026, 8, 13, null, 1000, 'in', 'RAHUL KU', null, '422598765432'],
+  ]);
+});
+
+test('bank SBI PDF (real layout): Ref column "TRANSFER TO" on the date line, 13-digit a/c after the name, year on the date line or wrapped', () => {
+  assert.deepStrictEqual(bank([
+    '3 Apr 2026 3 Apr 2026 TO TRANSFER- TRANSFER TO 45.00 955.00',
+    'UPI/DR/612345678901/RAMESH 1234567890123',
+    'K/SBIN/ramesh@oksbi/Payme',
+    'nt-',
+    '4 Apr 2026 4 Apr 2026 BY TRANSFER- TRANSFER 1,000.00 1,955.00',
+    'NEFT*HDFC0000001*ACME01 FROM',
+    '9876543210*EMPLOYER 1234567890123',
+    'SALARY*-',
+    '5 Apr 5 Apr TO TRANSFER- TRANSFER TO 120.00 1,835.00',
+    '2026 2026 UPI/DR/612345678902/ZOMA 1234567890123',
+    'TO LTD/HDFC/zomato@hdfcbank/Pay-',
+  ]), [
+    [2026, 4, 3, null, 45, 'out', 'RAMESHK', null, '612345678901'], // fixed-width wrap: the split name joins without a space
+    [2026, 4, 5, null, 120, 'out', 'Zomato', 'food', '612345678902'],
+  ]);
+});
+
+test('bank HDFC PDF: dd/mm/yy, narration over 4 lines with amounts on line 3, direction from the balance chain (non-UPI rows kept in the chain, not emitted)', () => {
+  assert.deepStrictEqual(bank([
+    'Date Narration Chq./Ref.No. Value Dt Withdrawal Amt. Deposit Amt. Closing Balance',
+    '01/04/26 UPI-RAJESH',
+    'KUMAR-9812345678@YBL-HDFC',
+    '0000120555000001 01/04/26 25,000.00 359,500.00',
+    '0000314-120555000001-UPI',
+    '05/04/26 UPI-PRIYA S-priya@ptyes-ICIC0000123-600512345678-NA',
+    '0000600512345678 06/04/26 7,000.00 366,500.00',
+    '06/04/26 NEFT CR-HDFC0000001-ACME CORP SALARY',
+    'N123456789 06/04/26 50,000.00 416,500.00',
+    '06/04/26 UPI-ZOMATO LIMITED-zomato@hdfcbank-HDFC0000499-600612345678-PAY VIA RAZORPAY',
+    '0000600612345678 06/04/26 432.50 416,067.50',
+  ]), [
+    [2026, 4, 1, null, 25000, 'out', 'RAJESH KUMAR', null, '120555000001'], // first row: no balance before it, assumed out
+    [2026, 4, 5, null, 7000, 'in', 'PRIYA S', null, '600512345678'],
+    [2026, 4, 6, null, 432.5, 'out', 'Zomato', 'food', '600612345678'],
+  ]);
+});
+
+test('bank ICICI PDF: S No. first, dd.mm.yyyy, amounts before remarks; name only in the 2025 H2+ shape, never a VPA', () => {
+  assert.deepStrictEqual(bank([
+    'S No. Cheque Number Transaction Remarks Date Withdrawal Amount (INR) Deposit Amount (INR) Balance (INR)',
+    '1 02.04.2026 5000.00 35718.24 UPI/RAHUL KUMAR SH/rahulk@okax/Sent using/State Bank/601712345678/PTM10093fe3f/',
+    '2 03.04.2026 165.00 35553.24 UPI/rahulk@okaxis/Sent using Payt/State Bank/501412345678/PTM15c8be0a/',
+    '3 04.04.2026 1200.00 36753.24 UPI/200112345678/UPI Payment/merchant@ybl//ICI6d526cac/',
+  ]), [
+    [2026, 4, 2, null, 5000, 'out', 'RAHUL KUMAR SH', null, '601712345678'],
+    [2026, 4, 3, null, 165, 'out', '', null, '501412345678'],
+    [2026, 4, 4, null, 1200, 'in', '', null, '200112345678'],
+  ]);
+});
+
+test('bank ICICI PDF (2026 real layout): the narration wraps around the row line, top half above it', () => {
+  assert.deepStrictEqual(bank([
+    'S No. Transaction Remarks Date Withdrawal Amount (INR) Deposit Amount (INR) Balance (INR)',
+    'UPI/RAHUL KUMAR/rahulk@okaxis/Payment/HDFC',
+    '1 02.04.2026 250.00 9750.00',
+    'BANK/612345678920/ICI0a1b2c3d4e5f6/',
+    'UPI/ZEPTO MARKETPLACE/zepto@ybl/Payment/YES',
+    '2 03.04.2026 99.00 9651.00',
+    'BANK/612345678921/ICIabc123/',
+  ]), [
+    [2026, 4, 2, null, 250, 'out', 'RAHUL KUMAR', null, '612345678920'],
+    [2026, 4, 3, null, 99, 'out', 'Zepto', 'quick', '612345678921'],
+  ]);
+});
+
+test('bank ICICI PDF (older layout): 0.00 in the unused column is neither the amount nor the balance', () => {
+  assert.deepStrictEqual(bank([
+    '01-04-2026 NEFT/ACME/01-04-26/Sal 0.00 50,000.00 50,000.00 Cr',
+    '02-04-2026 UPI/612345678930/9876543210@ybl 0.00 1,500.00 51,500.00 Cr',
+    '03-04-2026 UPI/612345678931/9876543210@ybl 200.00 0.00 51,300.00 Cr',
+    '04-04-2026 UPI/612345678932/9876543210@ybl 0.00 700.00 52,000.00 Cr',
+    '05-04-2026 UPI/612345678933/9876543210@ybl 52,000.00 0.00 0.00 Cr', // emptied: a real 0.00 balance
+    '06-04-2026 UPI/612345678934/9876543210@ybl 0.00 300.00 300.00 Cr',
+  ]), [
+    [2026, 4, 2, null, 1500, 'in', '', null, '612345678930'],
+    [2026, 4, 3, null, 200, 'out', '', null, '612345678931'],
+    [2026, 4, 4, null, 700, 'in', '', null, '612345678932'],
+    [2026, 4, 5, null, 52000, 'out', '', null, '612345678933'],
+    [2026, 4, 6, null, 300, 'in', '', null, '612345678934'],
+  ]);
+});
+
+test('bank of Baroda PDF (third layout): UPI/<rrn>/<hh:mm:ss>/... above each row line, sometimes after a lone date line', () => {
+  assert.deepStrictEqual(bank([
+    '01-04-2026 50.00 1,000.00 Cr',
+    'NEFT-12345678901AB-ACMECORP',
+    '01-04-2026',
+    'UPI/612345678950/10:15:30/UPI/9876543210@',
+    '01-04-2026 200.00 800.00 Cr',
+    'ybl/Paym',
+    'UPI/612345678951/18:40:02/UPI/zepto@ybl',
+    '02-04-2026 300.00 1,100.00 Cr',
+    '/Pay',
+    'UPI/612345678952/20:00:00/UPI/ramesh@okaxis',
+    '03-04-2026 100.00 1,000.00 Cr',
+  ]), [
+    [2026, 4, 1, 10, 200, 'out', '', null, '612345678950'],
+    [2026, 4, 2, 18, 300, 'in', 'Zepto', 'quick', '612345678951'],
+    [2026, 4, 3, 20, 100, 'out', '', null, '612345678952'],
+  ]);
+});
+
+test('bank of Baroda PDF (second layout): txn-id + yyyy-mm-dd row line, narration and date-time on the line above', () => {
+  assert.deepStrictEqual(bank([
+    'Txn Id Txn Date Description Debit/Credit Amount Balance Remarks',
+    '01/04/2026 09:15:22',
+    'S12345678 2026-04-01 NEFT CREDIT 5000.0 15000.00 NA',
+    'aa',
+    'UPI/612345678940/210509/YESB/612345678940/2105Ab01/04/2026 21:05:09 UPI/612345678940/210509/YESB',
+    'S12345679 2026-04-01 UPI DEBIT 250.0 14750.00 NA',
+    'AA/9876543210ybl/Payment',
+    'UPI/612345678941/101010/HDFC/612345678941/1010Ab02/04/2026 10:10:10 UPI/612345678941/101010',
+    'S12345680 2026-04-02 UPI CREDIT 1000.0 15750.00 NA',
+  ]), [
+    [2026, 4, 1, 21, 250, 'out', '', null, '612345678940'],
+    [2026, 4, 2, 10, 1000, 'in', '', null, '612345678941'],
+  ]);
+  // page 2 of the same file: the date-time cell leads its line, so that line looks like a row of its own
+  assert.deepStrictEqual(bank([
+    '02/04/2026 9:05:11 UPI/612345678942/090511/A',
+    'S12345681 2026-04-02 UPI CREDIT 75.0 15825.00 NA',
+    'aa AA/9876543210ybl/Paym',
+    '03/04/2026 7:45:00 UPI/612345678943/074500/A',
+    'S12345682 2026-04-03 UPI DEBIT 25.0 15800.00 NA',
+  ]), [
+    [2026, 4, 2, 9, 75, 'in', '', null, '612345678942'],
+    [2026, 4, 3, 7, 25, 'out', '', null, '612345678943'],
+  ]);
+});
+
+test('P5: a statement-period line ("<date> to <date>", "<date> - <date>") never starts a transaction', () => {
+  assert.deepStrictEqual(parseLines([
+    '01 Apr 2026 to 30 Apr 2026',
+    'Total paid Total received',
+    'INR 1,000 INR 500',
+    '03 Apr, 2026 Paid to Selva Mani ₹100',
+    '10:49 AM UPI Transaction ID: 612375013035',
+    'Paid by State Bank of India 9998',
+    '01/04/2026 - 30/04/2026 Statement period 12,000.00 11,000.00',
+  ]).map((t) => t.name), ['Selva Mani']);
+});
+
+test('bank Axis PDF: dd-mm-yyyy, UPI/P2A|P2M/<rrn>/<name>, trailing Init code ignored', () => {
+  assert.deepStrictEqual(bank([
+    '02-04-2026 UPI/P2A/626112345678/RAHUL S /UTIB/Payment/ 20000.00 29249.73 3693',
+    '03-04-2026 UPI/P2M/645912345678/Euronet Services Indi/UPI/AXIS BANK 124.90 29124.83 3693',
+  ]), [
+    [2026, 4, 2, null, 20000, 'out', 'RAHUL S', null, '626112345678'],
+    [2026, 4, 3, null, 124.9, 'out', 'Euronet Services Indi', null, '645912345678'],
+  ]);
+});
+
+test('bank Kotak PDF: dd-Mon-yyyy, UPI/<name>/<rrn>/<note>, (Dr)/(Cr) on the amount', () => {
+  assert.deepStrictEqual(bank([
+    '31-Mar-2026 UPI/RED TAPE SHOES/509012345678/Sent UPI-509098765432 810.00(Dr) 8,557.63(Cr)',
+    '01-Apr-2026 UPI/ANITA DESAI/509112345678/Received UPI-509198765432 1,500.00(Cr) 10,057.63(Cr)',
+  ]), [
+    [2026, 3, 31, null, 810, 'out', 'RED TAPE SHOES', null, '509012345678'],
+    [2026, 4, 1, null, 1500, 'in', 'ANITA DESAI', null, '509112345678'],
+  ]);
+});
+
+test('bank Union PDF: S.No, txn id, UPIAR/UPIAB/<rrn>/DR|CR/<name>, amount with (Dr)/(Cr)', () => {
+  assert.deepStrictEqual(bank([
+    '1 05/04/2026 S12345678 UPIAR/525412345678/DR/RAHUL KUMA/SBIN/98xxxxxx10@ybl 500.00 (Dr) 12,000.00 (Cr)',
+    '2 06/04/2026 S12345679 UPIAB/525498765432/CR/PRIYA S/PYTM/priya@paytm 250.00 (Cr) 12,250.00 (Cr)',
+  ]), [
+    [2026, 4, 5, null, 500, 'out', 'RAHUL KUMA', null, '525412345678'],
+    [2026, 4, 6, null, 250, 'in', 'PRIYA S', null, '525498765432'],
+  ]);
+});
+
+test('bank PNB PDF: newer layout (newest first, Amount + DR/CR type, narration on the next line) and older yyyy/mm/dd layout', () => {
+  assert.deepStrictEqual(bank([
+    '06/07/2026 500.00 DR 11,500.00',
+    'UPI/DR/519312345678/RAHUL KUMA/YESB/rahulk@ybl/Payment',
+    '05/07/2026 2,000.00 CR 12,000.00',
+    'UPI/CR/519412345678/PRIYA S/SBIN/98xxxxxx10@oksbi/UPI',
+  ]), [
+    [2026, 7, 6, null, 500, 'out', 'RAHUL KUMA', null, '519312345678'],
+    [2026, 7, 5, null, 2000, 'in', 'PRIYA S', null, '519412345678'],
+  ]);
+  assert.deepStrictEqual(bank(['2026/04/02 750.00 11,250.00 UPI/DR/519512345678/SHARMA KIR/YESB/sharma@ybl/Payment']),
+    [[2026, 4, 2, null, 750, 'out', 'SHARMA KIR', null, '519512345678']]);
+});
+
+test('bank PNB PDF (real layout): one-decimal amounts, DR/CR after the amount, UPI/<rrn>/P2M|P2V/<vpa> has no name', () => {
+  assert.deepStrictEqual(bank([
+    '01/04/2026 120.5 DR 9879.50 UPI/519312345670/P2M/merchant123@ybl/Pay',
+    'ment',
+    '02/04/2026 500.0 CR 10379.50 UPI/519312345671/P2V/9876543210@ybl/UPI',
+    'Generated on 30/04/2026 18:22:05 Page 1 of 9', // a page header's timestamp is not a payment time
+  ]), [
+    [2026, 4, 1, null, 120.5, 'out', '', null, '519312345670'],
+    [2026, 4, 2, null, 500, 'in', '', null, '519312345671'],
+  ]);
+});
+
+test('bank Canara PDF: dd-Mon-yy rows, and the dd-mm-yyyy hh:mm:ss layout that gives an hour', () => {
+  assert.deepStrictEqual(bank(['05-Aug-26 UPI/DR/530112345678/SWIGGY LT/YESB/swiggy@yb/Pay 349.00 4,651.00']),
+    [[2026, 8, 5, null, 349, 'out', 'Swiggy', 'food', '530112345678']]);
+  assert.deepStrictEqual(bank(['06-08-2026 21:15:42 UPI/CR/530198765432/Mr RAHUL /SBIN/rahul@ybl/Payment 1,000.00 5,651.00']),
+    [[2026, 8, 6, 21, 1000, 'in', 'Mr RAHUL', null, '530198765432']]);
+});
+
+test('bank of Baroda PDF: UPI/<rrn>/<note>/<vpa>: no name (a VPA is never a name), but a brand VPA still maps to the brand', () => {
+  assert.deepStrictEqual(bank([
+    '02/04/2026 UPI/527612345678/Payment from Ph/98xxxxxx10@ybl/Bank of Baroda 300.00 9,700.00',
+    '03/04/2026 UPI/527698765432/xxxxxx/UPI/swiggy@ybl/Payment 450.00 9,250.00',
+  ]), [
+    [2026, 4, 2, null, 300, 'out', '', null, '527612345678'],
+    [2026, 4, 3, null, 450, 'out', 'Swiggy', 'food', '527698765432'],
+  ]);
+});
+
+test('bank of Baroda PDF (real layout): balance glued to "Cr", direction from the balance chain, payment time in the narration', () => {
+  assert.deepStrictEqual(bank([
+    '01-04-2026 01-04-2026 UPI/527612345670/09:05:11/UPI/ramesh@ybl/Payment 40.00 10,000.00Cr',
+    '02-04-2026 02-04-2026 UPI/527612345671/21:14:05/UPI/swiggy@ybl/Payment 349.00 9,651.00Cr',
+    '03-04-2026 03-04-2026 UPI/527612345672/13:40:59/UPI/priya@okaxis/UPI 2,000.00 11,651.00Cr',
+  ]), [
+    [2026, 4, 1, 9, 40, 'out', '', null, '527612345670'],
+    [2026, 4, 2, 21, 349, 'out', 'Swiggy', 'food', '527612345671'],
+    [2026, 4, 3, 13, 2000, 'in', '', null, '527612345672'],
+  ]);
+  // statement order is read from the majority of date steps, not from the first and last rows
+  assert.deepStrictEqual(bank([
+    '30-04-2026 30-04-2026 UPI/527612345679/10:00:00/UPI/ramesh@ybl/Payment 10.00 9,990.00Cr',
+    '01-04-2026 01-04-2026 UPI/527612345680/10:00:00/UPI/ramesh@ybl/Payment 40.00 9,950.00Cr',
+    '02-04-2026 02-04-2026 UPI/527612345681/10:00:00/UPI/priya@okaxis/UPI 500.00 10,450.00Cr',
+    '03-04-2026 03-04-2026 UPI/527612345682/10:00:00/UPI/ramesh@ybl/Payment 50.00 10,400.00Cr',
+  ]).map((t) => t[5]), ['out', 'out', 'in', 'out']);
+});
+
+test('bank reversal: a REV row voids the payment with the same ref', () => {
+  assert.deepStrictEqual(bank([
+    '05-Aug-26 UPI/DR/530112345678/SWIGGY LT/YESB/swiggy@yb/Pay 349.00 4,651.00',
+    '05-Aug-26 REV-UPI/CR/530112345678/SWIGGY LT/YESB/swiggy@yb/Pay 349.00 5,000.00',
+    '06-Aug-26 UPI/DR/530112340000/ZEPTO MARK/YESB/zepto@yb/Pay 99.00 4,901.00',
+  ]).map((t) => t[8]), ['530112340000']);
+  // the statement's closing legend ("REV - Reversal", "failed") is not part of the last row
+  assert.deepStrictEqual(bank([
+    '06-Aug-26 UPI/DR/530112340001/ZEPTO MARK/YESB/zepto@yb/Pay 99.00 4,901.00',
+    'CLOSING BALANCE 4,901.00',
+    'Customers are requested to report any failed or pending transactions within 30 days.',
+    'Legends :',
+    'NEFT - National Electronic Funds Transfer',
+    'REV - Reversal',
+  ]).map((t) => t[8]), ['530112340001']);
+});
+
+test('bank reversals: SBI "UPI/REV/<rrn>-" and a credit reusing a debit\'s rrn both cancel that payment', () => {
+  assert.deepStrictEqual(bank([
+    '3 Apr 2026 3 Apr 2026 TO TRANSFER- TRANSFER TO 450.00 9,550.00',
+    'UPI/DR/612345678911/SHARMA 1234567890123',
+    'K/SBIN/9876543210/UP-',
+    '3 Apr 2026 3 Apr 2026 BY TRANSFER- TRANSFER 450.00 10,000.00',
+    'UPI/REV/612345678911- FROM',
+    '1234567890123',
+    '4 Apr 2026 4 Apr 2026 TO TRANSFER- TRANSFER TO 99.00 9,901.00',
+    'UPI/DR/612345678912/ZEPTO 1234567890123',
+    '/YESB/zepto@ybl/Pay-',
+    '4 Apr 2026 4 Apr 2026 BY TRANSFER- TRANSFER 99.00 10,000.00',
+    'UPI/CR/612345678912/ZEPTO 1234567890123',
+    '/YESB/zepto@ybl/Pay-',
+    '5 Apr 2026 5 Apr 2026 TO TRANSFER- TRANSFER TO 60.00 9,940.00',
+    'UPI/DR/612345678913/RAMU 1234567890123',
+    '/SBIN/ramu@oksbi/UPI-',
+  ]).map((t) => t[8]), ['612345678913']);
+  // a debit and a credit that share an rrn but not an amount are not a reversal
+  assert.deepStrictEqual(bank([
+    '01-04-2026 UPI/DR/612345678914/RAMU/SBIN/ramu@oksbi 60.00 9,940.00',
+    '02-04-2026 UPI/CR/612345678914/RAMU/SBIN/ramu@oksbi 500.00 10,440.00',
+  ]).map((t) => t[5]), ['out', 'in']);
+});
+
+test('H2: payments to the account holder (named in the statement header) are self-transfers and dropped', () => {
+  const sbi = bank([
+    'Account Name : Mr. RAHUL KUMAR SHARMA',
+    'Account Branch : MG ROAD',
+    '3 Apr 2026 3 Apr 2026 TO TRANSFER- TRANSFER TO 5,000.00 5,000.00',
+    'UPI/DR/612345678960/RAHUL KU 1234567890123',
+    '/HDFC/rahul@okhdfc/Self-',
+    '4 Apr 2026 4 Apr 2026 TO TRANSFER- TRANSFER TO 40.00 4,960.00',
+    'UPI/DR/612345678961/RAMESH K 1234567890123',
+    '/SBIN/ramesh@oksbi/UPI-',
+  ]);
+  assert.deepStrictEqual(sbi.map((t) => t[6]), ['RAMESH K']); // "RAHUL KU" is the holder, cut to 8 characters
+  const hdfc = bank([
+    'Account Branch : KORAMANGALA',
+    'MR RAHUL KUMAR SHARMA',
+    '01/04/26 UPI-RAHUL KUMAR SHARMA-rahul@okicici-ICIC0001234-602012345670-SELF',
+    '0000602012345670 01/04/26 10,000.00 50,000.00',
+    '02/04/26 UPI-RAHUL SINGH-rahuls@ybl-SBIN0001234-602012345671-NA',
+    '0000602012345671 02/04/26 500.00 49,500.00',
+    '03/04/26 UPI-PRIYA S-priya@ptyes-ICIC0000123-602012345672-NA',
+    '0000602012345672 03/04/26 200.00 49,300.00',
+  ]);
+  assert.deepStrictEqual(hdfc.map((t) => t[6]), ['RAHUL SINGH', 'PRIYA S']); // a namesake with another surname stays
+});
+
+test('H2 remainder: a one-word payee equal to the holder\'s surname still counts but is never named (card 4 skips it)', () => {
+  const row = (d, rrn, who, amt, bal) => [`${d} Apr 2026 ${d} Apr 2026 TO TRANSFER- TRANSFER TO ${amt} ${bal}`, `UPI/DR/${rrn}/${who} 1234567890123`, '/SBIN/x@oksbi/UPI-'];
+  const txns = parseLines(['Account Name : Mr. RAHUL KUMAR SHARMA',
+    ...row(3, '612345678970', 'SHARMA', '1,000.00', '9,000.00'), ...row(4, '612345678971', 'SHARMA', '1,000.00', '8,000.00'),
+    ...row(5, '612345678972', 'SHARMA', '1,000.00', '7,000.00'), ...row(6, '612345678973', 'RAMESH K', '40.00', '6,960.00')]);
+  assert.deepStrictEqual(txns.map((t) => t.name), ['', '', '', 'RAMESH K']);
+  const st = buildStats(txns);
+  assert.deepStrictEqual([st.count, st.total, st.topPerson.name, st.people], [4, 3040, 'RAMESH', 1]);
+});
+
+test('M3: a legend line right under the last row ("REV - Reversal") does not void it; REV still counts as a narration field', () => {
+  assert.deepStrictEqual(bank([
+    '06-Aug-26 UPI/DR/530112340002/ZEPTO MARK/YESB/zepto@yb/Pay 99.00 4,901.00',
+    'REV - Reversal',
+    'NEFT - National Electronic Funds Transfer',
+  ]).map((t) => t[8]), ['530112340002']);
+});
+
+test('ReDoS: crafted lines from QA L1 parse in well under a second', () => {
+  for (const line of ['Paid by ' + 'X'.repeat(100000), '01/04/2026 ' + '1,'.repeat(35000) + ' UPI/DR/612345678999/A']) {
+    const t0 = Date.now();
+    parseLines([line]);
+    assert.ok(Date.now() - t0 < 1000, line.slice(0, 12) + ' took ' + (Date.now() - t0) + ' ms');
+  }
+});
+
+test('app + bank upload: the same UTR counts once and keeps the app copy\'s time; a bank-only year has no hours', () => {
+  const app = parseLines([PHONEPE_HEAD, T('Aug 12, 2026', '09:15 PM', 'Paid to SWIGGY', 'T2608122115xxx', '422512345678', 'DEBIT', 'Paid by XXXX1234', '250')]);
+  const sbi = parseLines(['12 Aug 12 Aug TO TRANSFER- 250.00 1,23,456.78', '2026 2026 UPI/DR/422512345678/SWIGG', 'Y /YESB/swiggy@yb/UPI-',
+    '14 Aug 14 Aug TO TRANSFER- 40.00 1,23,416.78', '2026 2026 UPI/DR/422512340000/RAMESH K', 'UMAR/SBIN/ramesh@ybl/UPI-']);
+  const st = buildStats(app.concat(sbi));
+  assert.deepStrictEqual([st.count, st.total, st.hourly[21], st.topSpend.name], [2, 290, 250, 'Swiggy']);
+  const only = buildStats(sbi);
+  assert.deepStrictEqual([only.count, only.peakHour, only.first.hour, only.late.count], [2, null, null, 0]);
+});
+
+// ---------- buildStats ----------
+const tx = (when, amount, name, kind = null, dir = 'out') => {
+  const [y, mo, d, h, mi] = when.split(/\D/).map(Number);
+  return { date: new Date(y, mo - 1, d, h, mi), hour: h, amount, dir, name, kind };
+};
+
+test('buildStats: null without outgoing payments', () => {
+  assert.strictEqual(buildStats([]), null);
+  assert.strictEqual(buildStats([tx('2026-01-01 10:00', 500, 'RAHUL S', null, 'in')]), null);
+});
+
+const YEAR = [
+  tx('2025-12-31 23:00', 999, 'Swiggy', 'food'), // previous year: ignored
+  tx('2026-01-05 08:10', 15, 'RAMESH KUMAR'), // chaiwala, 4 times
+  tx('2026-02-05 08:12', 15, 'RAMESH KUMAR'),
+  tx('2026-03-05 08:15', 20, 'RAMESH KUMAR'),
+  tx('2026-04-05 08:11', 15, 'Ramesh  Kumar'), // case/space variant groups with the rest
+  tx('2026-03-01 10:00', 25000, 'PRIYA SHARMA'), // rent to a person: never topSpend or biggest
+  tx('2026-04-01 10:00', 25000, 'PRIYA SHARMA'),
+  tx('2026-05-10 22:30', 450, 'Swiggy', 'food'), // late
+  tx('2026-05-11 03:59', 300, 'Zepto', 'quick'), // late (last minute of the window)
+  tx('2026-05-12 04:00', 200, 'Zepto', 'quick'), // not late
+  tx('2026-05-13 21:59', 600, 'Swiggy', 'food'), // not late
+  tx('2026-06-01 23:30', 900, 'Uber', 'ride'), // late, but not food/quick
+  tx('2026-07-01 12:00', 800, 'SHARMA KIRANA STORE'),
+  tx('2026-07-02 12:00', 5000, 'Velmurugan P', null, 'in'), // incoming: ignored
+];
+const YEAR_STATS = {
+  year: 2026,
+  count: 12,
+  total: 53315,
+  topSpend: { name: 'Swiggy', amt: 1050, count: 2, kind: 'food', person: false },
+  topPerson: { name: 'RAMESH', amt: 65, count: 4 },
+  peakHour: 10,
+  //       0  1  2  3    4    5  6  7  8   9  10     11 12   13 14 15 16 17 18 19 20 21   22   23
+  hourly: [0, 0, 0, 300, 200, 0, 0, 0, 65, 0, 50000, 0, 800, 0, 0, 0, 0, 0, 0, 0, 0, 600, 450, 900],
+  late: { amt: 750, count: 2, food: 450, quick: 300 },
+  biggest: { name: 'Uber', amount: 900, date: new Date(2026, 5, 1, 23, 30) }, // rent to PRIYA is a person: never shown
+  first: { hour: 8, name: 'RAMESH' },
+  streak: { days: 4, from: new Date(2026, 4, 10), to: new Date(2026, 4, 13) },
+  deliveryBreak: null, // only 4 food/quick orders
+  people: 2, // RAMESH KUMAR (two spellings) and PRIYA SHARMA
+  firstDate: new Date(2026, 0, 5, 8, 10),
+  lastDate: new Date(2026, 6, 1, 12, 0),
+  impulse: 1550,
+  impulseCount: 4,
+  persona: 'delivery-devotee',
+};
+
+test('buildStats: latest year only, businesses-only topSpend, most-frequent person, first names, late window, impulse', () => {
+  assert.deepStrictEqual(buildStats(YEAR), YEAR_STATS);
+});
+
+test('buildStats: reverse-chronological input gives the same stats', () => {
+  assert.deepStrictEqual(buildStats([...YEAR].reverse()), YEAR_STATS);
+});
+
+test('dedupe only on equal UPI ref: an app and a bank copy of one payment count once (timed copy kept); same-minute payments with other or no refs all count', () => {
+  const row = (utr) => T('Sep 01, 2026', '09:15 PM', 'Paid to SWIGGY', 'T2609012115xxx', utr, 'DEBIT', 'Paid by XXXX1234', '380');
+  const app = parseLines([PHONEPE_HEAD, row('412345678901'), row('412345678902'), row(''), row('')]);
+  assert.deepStrictEqual(app.map((t) => t.ref), ['412345678901', '412345678902', null, null]);
+  // the shape a bank statement row will have (E1c): no time, value date, same UTR
+  const bank = { date: new Date(2026, 8, 1), hour: null, amount: 380, dir: 'out', name: 'SWIGGY', kind: 'food', ref: '412345678901' };
+  for (const list of [[bank, ...app], [...app, bank]]) {
+    const st = buildStats(list);
+    assert.deepStrictEqual([st.count, st.total, st.hourly[21]], [4, 1520, 1520]);
+  }
+});
+
+test('ref: the 12-digit UPI reference from PhonePe PDF UTR, Google Pay UPI Transaction ID and Paytm UPI Ref No.; masked refs are null', () => {
+  const refs = (lines) => parseLines(lines).map((t) => t.ref);
+  assert.deepStrictEqual(refs(['Sep 30, 2026 Paid to SWIGGY DEBIT ₹101', '07:26 pm Transaction ID T2609301926491470595875',
+    'UTR No. 412345678901', 'Paid by XXXX2090', 'Sep 29, 2026 Paid to ZEPTO DEBIT ₹99', '07:26 pm UTR No. 4118xxxxxxxx']), ['412345678901', null]);
+  assert.deepStrictEqual(refs(['03 May, 2026 Paid to Selva Mani ₹100', '10:49 AM UPI Transaction ID: 612375013035', 'Paid by State Bank of India 9998']), ['612375013035']);
+  assert.deepStrictEqual(refs([T('Date', 'Time', 'Transaction Details', 'Your Account', 'Amount', 'UPI Ref No.'),
+    T('08/07/2025', '13:48:35', 'Paid to Lava M*** G***', 'Bank Of Baroda - 63', '-22.00', '687489012345')]), ['687489012345']);
+});
+
+test('P4: masked-account payments count but name no card; a masked last-4 matching an own account in the input is a self-transfer', () => {
+  const pdf = [
+    'Sep 3, 2026 Paid to XXXXXX5678 DEBIT ₹25,000', // someone else's account: spending, unnamed
+    '08:00 am Transaction ID T2609030800xxxxxxxxxxx',
+    'Paid by XXXX2090',
+    'Sep 4, 2026 Paid to XXXXXXXX2090 DEBIT ₹10,000', // own account (its "Paid by" line)
+    '09:00 am Transaction ID T2609040900xxxxxxxxxxx',
+    'Paid by XXXX2090',
+    'Sep 5, 2026 Paid to ******7512 DEBIT ₹9,000', // own account, seen only on a "Debited from" line
+    '10:00 am Transaction ID T2609051000xxxxxxxxxxx',
+    'Debited from XX7512',
+    'Sep 6, 2026 Paid to SWIGGY DEBIT ₹300',
+    '11:00 pm Transaction ID T2609062300xxxxxxxxxxx',
+    'Paid by XXXX2090',
+  ];
+  const txns = parseLines(pdf);
+  assert.deepStrictEqual(txns.map((t) => [t.name, t.amount]), [['XXXXXX5678', 25000], ['Swiggy', 300]]);
+  const st = buildStats(txns);
+  assert.deepStrictEqual([st.count, st.total, st.topSpend.name, st.biggest.name, st.topPerson, st.people, st.first],
+    [2, 25300, 'Swiggy', 'Swiggy', null, 0, { hour: 8, name: null }]);
+  // older PhonePe CSV: the instrument cell is a bare "XXXXXX7512"
+  const csv = [PHONEPE_HEAD,
+    T('2025-01-05', '08:56', 'Paid to XXXXXXXX7512', 'T1', '5005xxxx', 'Debit', 'XXXXXX7512', '6514.00'),
+    T('2025-01-06', '08:56', 'Paid to 9876543210', 'T2', '5005xxxx', 'Debit', 'XXXXXX7512', '700.00')]; // digits only: unnamed
+  assert.deepStrictEqual(parseLines(csv).map((t) => [t.name, t.amount]), [['9876543210', 700]]);
+  assert.strictEqual(buildStats(parseLines(csv)).topSpend, null);
+});
+
+test('names: consumer numbers (6+ digits) are cut from payee names', () => {
+  const t = parseLines([PHONEPE_HEAD, T('Sep 25, 2026', '06:33 PM', 'Bill payment for BESCOM 12345678901', 'T1', 'U', 'DEBIT', 'Paid by XXXX1234', '1450')]);
+  assert.deepStrictEqual(t.map((x) => [x.name, x.kind]), [['BESCOM', 'bill']]);
+});
+
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+const day = (i) => `2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`;
+
+const at = (d, hm) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()} ${hm}`;
+const weekday = (i) => new Date(2026, 0, 5 + Math.floor(i / 5) * 7 + (i % 5)); // Mon 5 Jan 2026 onwards
+const saturday = (i) => new Date(2026, 0, 3 + 7 * i);
+
+test('persona rules: midnight-snacker, delivery-devotee, chai-loyalist, calm-spender', () => {
+  const kirana = times(60, (i) => tx(at(weekday(i), '18:00'), 300, 'SHARMA KIRANA STORE'));
+  const p = (list) => buildStats(list).persona;
+  // 10 late orders out of 12 food/quick orders
+  assert.strictEqual(p([...kirana, ...times(10, (i) => tx(`${day(i)} 23:15`, 400, 'Swiggy', 'food')),
+    tx('2026-03-03 13:00', 300, 'Zomato', 'food'), tx('2026-03-04 13:00', 300, 'Zomato', 'food')]), 'midnight-snacker');
+  // 9 late of 12: under the 10-order floor, but 12/72 food/quick is >= 15%
+  assert.strictEqual(p([...kirana, ...times(9, (i) => tx(`${day(i)} 23:15`, 400, 'Swiggy', 'food')),
+    ...times(3, (i) => tx(`${day(i)} 13:00`, 300, 'Zomato', 'food'))]), 'delivery-devotee');
+  // 30 chai payments to one person out of 90
+  assert.strictEqual(p([...kirana, ...times(30, (i) => tx(`${day(i)} 08:00`, 15, 'RAMESH KUMAR'))]), 'chai-loyalist');
+  assert.strictEqual(p(kirana), 'calm-spender');
+});
+
+test('persona rules: commuter, subscriber, weekend-spender, chhutta-king', () => {
+  const kirana = times(60, (i) => tx(at(weekday(i), '18:00'), 300, 'SHARMA KIRANA STORE'));
+  const p = (list) => buildStats(list).persona;
+  assert.strictEqual(p([...kirana, ...times(30, (i) => tx(at(weekday(i), '09:00'), 150, 'Uber', 'ride'))]), 'commuter');
+  // commuter is checked before chai-loyalist
+  assert.strictEqual(p([...kirana, ...times(30, (i) => tx(at(weekday(i), '09:00'), 150, 'Uber', 'ride')),
+    ...times(30, (i) => tx(at(weekday(i), '08:00'), 15, 'RAMESH KUMAR'))]), 'commuter');
+  assert.strictEqual(p([...kirana, ...times(12, (i) => tx(at(weekday(i * 5), '07:00'), 199, 'Netflix', 'sub'))]), 'subscriber');
+  assert.strictEqual(p([...kirana, ...times(40, (i) => tx(at(saturday(i), '11:00'), 300, 'SHARMA KIRANA STORE'))]), 'weekend-spender');
+  assert.strictEqual(p([...kirana, ...times(60, (i) => tx(at(weekday(i), '08:30'), 20, 'SHARMA KIRANA STORE'))]), 'chhutta-king');
+});
+
+test('streak and deliveryBreak: longest run of payment days (across a month end), longest gap between food/quick orders', () => {
+  const orders = ['01-01', '01-02', '01-03', '01-29', '01-30', '01-31', '02-01', '02-02', '03-15', '03-16']
+    .map((md) => tx(`2026-${md} 20:00`, 300, 'Swiggy', 'food'));
+  const list = [...orders, tx('2026-01-30 09:00', 40, 'RAMESH KUMAR'),
+    tx('2026-02-03 18:00', 300, 'SHARMA KIRANA STORE'), tx('2026-02-04 18:00', 300, 'SHARMA KIRANA STORE')];
+  const s = buildStats(list);
+  assert.deepStrictEqual(s.streak, { days: 7, from: new Date(2026, 0, 29), to: new Date(2026, 1, 4) });
+  assert.strictEqual(s.deliveryBreak, 41); // 2 Feb -> 15 Mar
+  assert.deepStrictEqual(s.first, { hour: 20, name: 'Swiggy' });
+  assert.strictEqual(buildStats(list.slice(1)).deliveryBreak, null); // 9 orders: too few to call it a break
+});
+
+const SENSITIVE = ['Apollo Hospitals Enterprise', 'Apollo Pharmacy', 'Tata 1mg', 'PharmEasy', 'Dr Lal PathLabs', 'Thyrocare Diagnostics',
+  'Smile Dental Clinic', 'Star Health Insurance', 'Bajaj Finance EMI', 'KreditBee', 'Home Credit India', 'Dream11', 'MPL',
+  'RummyCircle', 'PokerBaazi', 'Bet365', 'Tinder', 'Bumble', 'Hinge', 'Royal Wines', 'Toit Brewpub', 'The Irish Bar'];
+const LOOKALIKES = ['Barbeque Nation Hospitality Ltd', 'Premium Bakers', 'Simple Mart', 'Better Coffee Store', 'Republic Cafe', 'Zanzibar Traders'];
+test('spotlight exclusion: sensitive merchants never become topSpend, biggest or topPerson; look-alikes still can', () => {
+  for (const name of SENSITIVE) {
+    const s = buildStats([tx('2026-01-01 10:00', 50000, name), tx('2026-01-02 10:00', 300, 'Swiggy', 'food'), tx('2026-01-03 10:00', 15, 'RAMESH KUMAR')]);
+    assert.deepStrictEqual([s.topSpend.name, s.biggest.name, s.topPerson.name, s.people], ['Swiggy', 'Swiggy', 'RAMESH', 1], name);
+  }
+  for (const name of LOOKALIKES) {
+    const s = buildStats([tx('2026-01-01 10:00', 50000, name, 'shop'), tx('2026-01-02 10:00', 300, 'Swiggy', 'food')]);
+    assert.deepStrictEqual([s.topSpend.name, s.biggest.name], [name, name], name);
+  }
+  const only = buildStats([tx('2026-01-01 10:00', 900, 'Apollo Pharmacy')]);
+  assert.deepStrictEqual([only.topSpend, only.biggest], [null, null]); // nothing safe to show: card 3 and 8 skip
+  // a sensitive first payment keeps its hour but loses its name; no later payment is swapped in
+  assert.deepStrictEqual(buildStats([tx('2026-01-01 08:12', 500, 'Apollo Pharmacy'), tx('2026-01-02 09:00', 300, 'Swiggy', 'food')]).first,
+    { hour: 8, name: null });
+});
+
+test('privacy: people cut to first name (honorifics dropped), businesses whole; all-person year still has a topSpend', () => {
+  const s = buildStats([
+    tx('2026-01-01 10:00', 42000, 'Sharma Properties'),
+    tx('2026-01-02 10:00', 500, 'Mr RAHUL SINGH'),
+  ]);
+  assert.deepStrictEqual(s.biggest, { name: 'Sharma Properties', amount: 42000, date: new Date(2026, 0, 1, 10, 0) });
+  assert.deepStrictEqual(s.topPerson, { name: 'RAHUL', amt: 500, count: 1 });
+  const people = buildStats([tx('2026-01-01 10:00', 25000, 'PRIYA SHARMA'), tx('2026-01-02 10:00', 15, 'RAMESH KUMAR')]);
+  assert.deepStrictEqual(people.topSpend, { name: 'PRIYA', amt: 25000, count: 1, kind: null, person: true });
+  assert.strictEqual(people.biggest, null);
+  assert.ok(!JSON.stringify(people).includes('SHARMA') && !JSON.stringify(people).includes('KUMAR'));
+});
+
+test('SAMPLE_STATS has exactly the keys buildStats returns', () => {
+  const keys = (o) => Object.keys(o).sort().map((k) => (o[k] && o[k].constructor === Object ? k + '{' + keys(o[k]) + '}' : k)).join();
+  assert.strictEqual(keys(SAMPLE_STATS), keys(buildStats(YEAR)));
+});
+
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);

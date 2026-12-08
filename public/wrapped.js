@@ -1,0 +1,413 @@
+// Kharcha Kundli parser: statement text -> Txn[] -> Stats. Classic script, no DOM.
+// Contract: CLAUDE.md "Code contract". Formats: docs/formats.md. Tests: node check.js
+
+// Only the four contract names become globals; helpers stay private so index.html can reuse any name.
+var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
+  var SAMPLE_STATS = {
+    year: 2026,
+    count: 1284,
+    total: 342810,
+    topSpend: { name: 'Swiggy', amt: 48200, count: 161, kind: 'food', person: false },
+    topPerson: { name: 'Ramesh', amt: 3180, count: 212 },
+    peakHour: 21,
+    // rupees per hour of day, sums to total; evening peak at 9 PM
+    hourly: [3100, 1450, 620, 310, 0, 120, 980, 4200, 9850, 14300, 42600, 9100,
+      12400, 20800, 8900, 7400, 8200, 11600, 24580, 30500, 48900, 61240, 13200, 8460],
+    late: { amt: 14920, count: 37, food: 10870, quick: 4050 },
+    biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15) }, // a business: people never show here
+    first: { hour: 8, name: 'Ramesh' }, // 1 Jan, 8:12 AM chai
+    streak: { days: 23, from: new Date(2026, 9, 12), to: new Date(2026, 10, 3) },
+    deliveryBreak: 19,
+    people: 143,
+    firstDate: new Date(2026, 0, 1, 8, 12),
+    lastDate: new Date(2026, 11, 7, 22, 41),
+    impulse: 52300,
+    impulseCount: 180,
+    persona: 'midnight-snacker',
+  };
+
+  // pdf.js items -> one string per visual row: sort by y (top first), chain items within 3pt into a row, x-sort each row.
+  // Items closer than 1pt join without a space, so per-glyph items still spell words.
+  // ponytail: fixed 3pt y-tolerance (upi-ledger's value) and 1pt gap, untested on a real PDF; tune here if rows merge or split.
+  function linesFromPdfItems(items) {
+    var rows = [];
+    items.filter((it) => it.str.trim())
+      .map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0 }))
+      .sort((a, b) => b.y - a.y)
+      .forEach((it) => {
+        var row = rows[rows.length - 1];
+        if (row && row.y - it.y < 3) { row.items.push(it); row.y = it.y; }
+        else rows.push({ y: it.y, items: [it] });
+      });
+    return rows.map((r) => r.items.sort((a, b) => a.x - b.x)
+      .reduce((s, it, i, a) => s + (i && it.x - a[i - 1].x - a[i - 1].w >= 1 ? ' ' : '') + it.s, '')
+      .replace(/\s+/g, ' ').trim());
+  }
+
+  // ---------- parsing ----------
+  var MONTHS = 'janfebmaraprmayjunjulaugsepoctnovdec';
+  // Real month spellings only ("Sept" works, "MAYUR" doesn't); mon() reads the first 3 letters.
+  var MON = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?(?![a-z])';
+  var mon = (s) => MONTHS.indexOf(s.slice(0, 3).toLowerCase()) / 3;
+  // [regex anchored at text start, match -> [year, month0, day]]. Year is undefined when SBI's PDF wraps it to the next line.
+  var DATES = [
+    [new RegExp('^' + MON + '\\s*(\\d{1,2}),\\s*(\\d{4})', 'i'), (m) => [m[3], mon(m[1]), m[2]]], // PhonePe: Sep 25, 2026
+    // GPay 03 May, 2026; SBI 1 Mar 2026 or a wrapped "12 Aug"; Kotak 01-Jul-2025; Canara 05-Aug-25
+    [new RegExp('^(\\d{1,2})[\\s-]*' + MON + '(?:[\\s,-]*(\\d{4})\\b|-(\\d{2})\\b)?', 'i'), (m) => [m[3] || (m[4] && '20' + m[4]), mon(m[2]), m[1]]],
+    // PhonePe older CSV 2025-01-05; PNB 2026/04/02; Bank of Baroda's second layout leads with a txn id: S12345678 2026-04-01
+    [/^(?:[A-Z]?\d{6,}\s+)?(\d{4})[-/](\d{1,2})[-/](\d{1,2})/, (m) => [m[1], m[2] - 1, m[3]]],
+    // DD/MM/YYYY (Paytm, Union), DD/MM/YY (HDFC), DD-MM-YYYY (Axis), DD.MM.YYYY (ICICI); a serial number may lead. Never US order.
+    [/^(?:\d{1,4}\s+)?(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/, (m) => [m[3].length === 2 ? '20' + m[3] : m[3], m[2] - 1, m[1]]],
+  ];
+  var TIME12 = /\b(\d{1,2}):?(\d{2})(?::\d{2})?\s*([ap])\.?m\b/i; // colon optional: PhonePe via pdf.js gives "0905 pm"
+  var TIME24 = /\b(\d{1,2}):(\d{2})(?::\d{2})?\b/; // Paytm 13:48:35, older PhonePe 08:56
+  // The ₹ glyph may extract as ₹, "â‚¹", a backtick, a private-use char or nothing: accept 1-3 junk chars or none.
+  var CUR = '(?:INR|Rs\\.?|[^\\w\\s,.:+-]{1,3})';
+  var NUM = '(\\d[\\d,]*(?:\\.\\d{1,2})?)';
+  var TYPED = new RegExp('\\b(DEBIT|CREDIT)\\b\\s*' + CUR + '?\\s*' + NUM, 'i'); // PhonePe Type + Amount cells
+  var MONEY = new RegExp('([+-])?\\s*(' + CUR + ')?\\s*' + NUM, 'g');
+  // Everything from the first ID or instrument label on is noise (GPay's received rows say "Paid to <your bank>" there).
+  var TAIL = /\s(?:UPI\s*)?Transaction\s*ID\b.*|\sUTR\b.*|\sPaid\s*by\b.*|\sDebited\s*from\b.*|\sCredited\s*to\b.*/i;
+  // ponytail: status keywords are a guess; no real fixture shows a failed row (formats.md §7).
+  var FAILED = /\b(failed|failure|reversed|reversal|pending|declined)\b/i;
+  // The 12-digit UPI reference (UTR/RRN): the only dedupe key. Bank narrations (UPI/DR/<ref>/...) come with E1c.
+  var REF = /(?:UTR(?:\s*No)?|UPI\s*Transaction\s*ID|UPI\s*Ref(?:\s*No)?)\s*[.:]?\s*(\d{12})\b/i;
+  // The user's own accounts, from instrument lines: "Paid by XXXX2090", "Debited from XX1234", "Paid by State Bank of India 9998".
+  var OWN = /(?:paid\s*by|debited\s*from|credited\s*to)[^\t\d]{0,60}?(\d{4,})/gi; // bounded: no quadratic scan (QA L1)
+  var masked = (name) => !/[a-wyz]/i.test(name); // "XXXXXX1234", "******1234", "9876543210": nothing to show on a card
+  // [verb, dir, kind, fixed name]. The first verb in the text wins. dir 'self' = transfer to own account, dropped.
+  var VERBS = [
+    [/self\s*transfer\s*to|transfer\s*to/, 'self'],
+    [/mobile\s*recharged|paid\s*-\s*mobile\s*recharge|recharge\s*(?:of|for)/, 'out', 'bill', 'Mobile recharge'],
+    [/bill\s*paid|bill\s*payment\s*for/, 'out', 'bill'],
+    [/gold\s*purchased/, 'out', null, 'Digital gold'],
+    [/gold\s*sold/, 'in', null, 'Digital gold'],
+    [/money\s*sent\s*to|paid\s*to|payment\s*to|sent\s*to|transferred\s*to|purchase\s*of|international\s*roaming\s*pack\s*for|automatic\s*payment(?:.*?\bfor)?/, 'out'],
+    [/money\s*received\s*from|received\s*from|refund\s*from|cashback(?:\s*from)?/, 'in'],
+  ];
+  var VERB = new RegExp(VERBS.map((v) => '(' + v[0].source + ')').join('|'), 'i');
+  var APP_LED = new RegExp('^\\s*(?:' + VERB.source + ')', 'i');
+  // [payee pattern, brand, kind]: legal entities -> brands (formats.md §7 plus well-known parents).
+  var BRANDS = [
+    [/instamart/i, 'Swiggy Instamart', 'quick'],
+    [/swiggy|bundl/i, 'Swiggy', 'food'],
+    [/blinkit|grofers|blink\s*commerce/i, 'Blinkit', 'quick'],
+    [/zomato|eternal/i, 'Zomato', 'food'],
+    [/zepto|kiranakart/i, 'Zepto', 'quick'],
+    [/bigbasket|innovative\s*retail/i, 'BigBasket', 'quick'],
+    [/domino|jubilant\s*food/i, "Domino's", 'food'],
+    [/mcdonald|hardcastle/i, "McDonald's", 'food'],
+    [/\bola\b|ani\s*technologies/i, 'Ola', 'ride'],
+    [/\buber\b/i, 'Uber', 'ride'],
+    [/rapido|roppen/i, 'Rapido', 'ride'],
+    [/amazon/i, 'Amazon', 'shop'],
+    [/flipkart/i, 'Flipkart', 'shop'],
+    [/myntra/i, 'Myntra', 'shop'],
+    [/meesho|fashnear/i, 'Meesho', 'shop'],
+    [/irctc/i, 'IRCTC', 'travel'],
+    [/makemytrip/i, 'MakeMyTrip', 'travel'],
+    [/interglobe|\bindigo\b/i, 'IndiGo', 'travel'],
+    [/netflix/i, 'Netflix', 'sub'],
+    [/spotify/i, 'Spotify', 'sub'],
+    [/hotstar|novi\s*digital/i, 'JioHotstar', 'sub'],
+    [/airtel/i, 'Airtel', 'bill'],
+    [/\bjio\b/i, 'Jio', 'bill'],
+  ];
+  // ponytail: keyword guess for independent eateries; misses names without a food word.
+  var FOODISH = /restaurant|biryani|\bcafe\b|bakery|bakers|kitchen|dhaba|pizza|burger|sweets|\bfoods?\b/i;
+
+  var num = (s) => parseFloat(s.replace(/,/g, ''));
+
+  // One transaction's text, starting with its date. Returns a Txn, or null for noise, failed rows and self-transfers.
+  // `cell` is a tab row's Type + Amount + Status cells: the amount is read only from there, never from the details (P1).
+  function parseBlock(s, cell) {
+    if (FAILED.test(s + ' ' + (cell || ''))) return null;
+    var d, m, ref = (REF.exec(s) || [])[1] || null;
+    for (var i = 0; i < DATES.length && !d; i++) if ((m = DATES[i][0].exec(s))) d = DATES[i][1](m), s = s.slice(m[0].length);
+    if (!d || !d[0]) return null;
+    var t = TIME12.exec(s) || TIME24.exec(s), hour = null, min = 0;
+    if (t) { hour = (+t[1] % (t[3] ? 12 : 24)) + (/p/i.test(t[3]) ? 12 : 0); min = +t[2]; s = s.replace(t[0], ' '); }
+
+    var own = cell === undefined, money = own ? s : cell, dir = null, amount = null;
+    if ((m = TYPED.exec(money))) { dir = /^d/i.test(m[1]) ? 'out' : 'in'; amount = num(m[2]); money = money.replace(m[0], ' '); }
+    s = (own ? money : s).replace(TAIL, '');
+    if (own) money = s;
+    if (amount === null) {
+      // last currency- or sign-marked number, else the last number (GPay: amount ends the date line)
+      var all = [], pick;
+      while ((m = MONEY.exec(money))) all.push(m);
+      pick = all.filter((x) => x[1] || x[2]).pop() || all.pop();
+      if (!pick) return null;
+      amount = num(pick[3]);
+      if (pick[1]) dir = pick[1] === '-' ? 'out' : 'in';
+      if (own) s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length);
+    }
+
+    var v = VERB.exec(s);
+    if (!v || !amount) return null;
+    var verb = VERBS[v.slice(1).findIndex(Boolean)];
+    if (verb[1] === 'self') return null;
+    var name = s.slice(v.index + v[0].length).replace(/^[\s:-]+/, '').replace(/[^\w)*.]+$/, '').replace(/\s+/g, ' ').trim();
+    if (!masked(name)) name = name.replace(/\s*\d{6,}/g, '').trim(); // consumer numbers: "BESCOM 12345678901"
+    name = verb[3] || name || v[0];
+    var kind = verb[2] || null, brand = BRANDS.find((b) => b[0].test(name));
+    if (brand) { name = brand[1]; kind = brand[2]; }
+    else if (!kind && FOODISH.test(name)) kind = 'food';
+    return { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || verb[1], name, kind, ref };
+  }
+
+  // ---------- bank statements ----------
+  // Every bank prints <amount> <balance> and, for UPI rows, a narration like UPI/DR/<rrn>/<name>/... (formats.md §5).
+  var DATEISH = new RegExp('\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}\\b|\\b\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}\\b|\\b\\d{1,2}[\\s-]*' + MON +
+    '(?:[\\s,-]*\\d{4}\\b|-\\d{2}\\b)?|\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b', 'gi');
+  // Bank amounts carry paise, to one place in PNB's PDF ("120.5"); Dr/Cr may follow, even glued (BOB "9,651.00Cr").
+  var MONEY2 = /\b(\d[\d,]{0,15}\.\d{1,2})(?![\d.])(?:\s*\(?(Dr|Cr)\b\)?\.?)?/gi; // bounded (QA L1)
+  var NARR = /\bUPI(AR|AB|OUT|IN)?([/-])(.*)/i; // Union UPIAR/UPIAB, Federal UPIOUT/UPIIN, HDFC UPI-
+  // A narration line minus the other columns: dates, times, amounts, Ref-column numbers, SBI's wrapped years.
+  var clean = (l) => l.replace(DATEISH, ' ').replace(MONEY2, ' ').replace(/\b\d{13,}\b/g, ' ').replace(/^\s*(?:\d{4}\s+)+/, '').trim();
+
+  // One date-led block of a bank PDF -> { t: Txn|null (UPI rows only), amount, balance, dir, date, voided: ref|null }, or null.
+  function bankRow(lines) {
+    var text = lines.join(' '), d = null, m, dl = 0;
+    for (var i = 0; i < DATES.length && !d; i++) if ((m = DATES[i][0].exec(text))) d = DATES[i][1](m), dl = m[0].length, text = text.slice(dl);
+    if (!d || APP_LED.test(text)) return null; // PhonePe and Google Pay rows put a verb right after the date
+    if (!d[0]) d[0] = (/^\s*(\d{4})\b/.exec(lines[1] || '') || [])[1]; // SBI: "12 Aug" here, "2026" starts the next line
+    if (!d[0]) return null;
+    // a time right after the date (Canara, IDFC) or right after the rrn (Bank of Baroda: UPI/<rrn>/<hh:mm:ss>/...)
+    // a time right after the date (Canara, IDFC), right after the rrn (Bank of Baroda: UPI/<rrn>/<hh:mm:ss>/...),
+    // or a dd/mm/yyyy hh:mm:ss cell (Bank of Baroda's second layout)
+    var tm = /^\s*(\d{1,2}):(\d{2})/.exec(text) || /\d{12}\/(\d{1,2}):(\d{2})/.exec(text) || /\d\/\d{4}\s+(\d{1,2}):(\d{2}):\d{2}/.exec(lines.find((l) => /\bUPI[A-Z]*\//.test(l)) || '');
+    // The amount is the first non-zero amount (ICICI prints 0.00 in the unused column); the balance is the last amount
+    // on the same line, which may itself be 0.00.
+    var amt = null, bal = null;
+    [lines[0].slice(dl)].concat(lines.slice(1)).some((l) => {
+      var k = [...l.replace(DATEISH, ' ').matchAll(MONEY2)], j = k.findIndex((x) => num(x[1]) > 0);
+      if (j >= 0) { amt = k[j]; bal = j < k.length - 1 ? k[k.length - 1] : null; }
+      return amt;
+    });
+    // ponytail: SBI (TO/BY TRANSFER-) wraps the narration mid-word at a fixed width, so a line that ends inside a /field
+    // joins the next without a space; other banks wrap at spaces.
+    var toby = /\b(TO|BY)\s*TRANSFER\b/i.exec(text), narr = lines.map(clean).reduce((n, p) => n + (toby && /\/[^/]*[^/\s-]$/.test(n) ? '' : ' ') + p);
+    var u = NARR.exec(narr);
+    if (!amt || (!u && !bal)) return null;
+    var row = { amount: num(amt[1]), balance: bal ? num(bal[1]) : null, date: new Date(+d[0], d[1], +d[2]), t: null, voided: null };
+    var f = u ? u[3].split(u[2]).map((x) => x.trim()) : [];
+    var r = f.findIndex((x) => /^\d{12}(?![\d.])/.test(x)), c = f.findIndex((x) => /^(DR|CR|P2[AMV])$/i.test(x)), ref = r >= 0 ? f[r].slice(0, 12) : null;
+    var word = /\b(DEBIT|CREDIT)\s+[\d,]+\.\d/i.exec(text), code = [toby && toby[1], u && u[1], f[c], word && word[1]].join(' '), mk = amt[2];
+    row.dir = mk ? (/d/i.test(mk) ? 'out' : 'in') : /\b(TO|OUT|DR|DEBIT)\b/i.test(code) ? 'out' : /\b(BY|IN|CR|CREDIT)\b/i.test(code) ? 'in' : null;
+    if (!u) return row; // NEFT, ATM, card: kept only for the balance chain
+    // Failed/reversed: a status word on the row line ("REV-UPI/..."), or REV as a whole narration field (SBI UPI/REV/<rrn>).
+    // Lines below the row can be a legend ("REV - Reversal") or footer, so they don't count (M3).
+    if (FAILED.test(lines[0]) || /\bREV\b/i.test(lines[0]) || f.some((x) => /^REV$/i.test(x))) { row.voided = ref; return row; }
+    // Name by layout: after a DR/CR/P2A/P2M code next to the rrn (SBI, PNB, Canara, Axis, Union); none when the rrn leads
+    // (Bank of Baroda, older ICICI); else the first field (HDFC, Kotak, ICICI 2025 H2+). Never a VPA or an account fragment.
+    var name = c >= 0 ? f[Math.max(r, c) + 1] : r === 0 ? '' : f[0];
+    if (!name || /@|\d/.test(name) || /^[a-z0-9._-]+$/.test(name) || /^(NA|UPI)$/i.test(name)) name = '';
+    var vpa = f.find((x) => x.includes('@')) || '', kind = null, brand = BRANDS.find((b) => b[0].test(name || vpa));
+    if (brand) { name = brand[1]; kind = brand[2]; }
+    else if (FOODISH.test(name)) kind = 'food';
+    row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
+    return row;
+  }
+
+  var NARR_LED = /^\s*UPI[A-Z]*[/-]/;
+  // H2: the account holder, from a header line before the first row: "Account Name : Mr. X" (SBI) or "MR X" (HDFC).
+  var HOLDER = [/^\s*(?:account\s*(?:holder\s*)?name|customer\s*name|name)\s*:\s*(.+)$/i, /^\s*((?:MR|MRS|MS|MISS|DR)\.?\s+[A-Z][A-Z .]+)$/];
+  var tokens = (n) => n.toUpperCase().replace(/^(MR|MRS|MS|MISS|DR|SHRI|SMT)\.?\s+/, '').split(/[^A-Z]+/).filter(Boolean);
+  // A payee is the holder when it is the whole name, or 2+ of its words are the holder's; its last word may be cut short
+  // (SBI keeps about 8 characters).
+  // ponytail: a namesake sharing the holder's first name and surname initial is dropped too; joint holders aren't read.
+  var isHolder = (name, h) => {
+    var p = tokens(name), hit = p.filter((w, i) => h.some((x) => x === w || (i === p.length - 1 && x.startsWith(w)))).length;
+    return p.length > 0 && (hit >= 2 || (hit === p.length && p.length === h.length));
+  };
+  // A sentence (5+ lowercase words) is a page footer or closing note, never part of a row; skipped so a row that
+  // continues on the next page still gets its narration.
+  // ponytail: a narration note with 5 lowercase words in a row would be skipped too; none seen in 56 bank files.
+  var PROSE = /\b[a-z]{2,}(?:\s+[a-z]{2,}){4}\b/;
+  // A line starts a row when it leads with a date, unless it is a period ("01 Apr 2026 to 30 Apr 2026", P5).
+  var dateLen = (l) => { for (var i = 0; i < DATES.length; i++) { var m = DATES[i][0].exec(l); if (m) return m[0].length; } return 0; };
+  var anchor = (l) => { var n = dateLen(l), sep = /^\s*(?:to|-|–)\s*/i.exec(l.slice(n)); return n > 0 && !(sep && dateLen(l.slice(n + sep[0].length))); };
+
+  function parseLines(lines) {
+    var out = [], own = new Set(), voided = new Set(), rows = [], head = null, block = null, carried = [];
+    // Layout vote: a UPI line between a continuation and a row line says "narration above"; one right after a row line
+    // and followed by a continuation says "below" (PNB, SBI). Ties stay below.
+    var isRow = lines.map((l) => anchor(l.trim())), vote = 0;
+    lines.forEach((l, i) => { if (i && NARR_LED.test(l)) vote += (!isRow[i - 1] && !!isRow[i + 1]) - (isRow[i - 1] && i + 1 < lines.length && !isRow[i + 1]); });
+    var above = vote > 0;
+    var flush = () => {
+      if (!block) return;
+      var b = bankRow(block), t = !b && parseBlock(block.join(' '));
+      if (t) out.push(t);
+      else if (b) { rows.push(b); if (b.voided) voided.add(b.voided); }
+      block = null;
+    };
+    var holder = null;
+    lines.forEach((line) => {
+      for (var o of line.matchAll(OWN)) own.add(o[1].slice(-4));
+      if (!block && !head && !holder) HOLDER.some((re) => { var m = re.exec(line); return m && tokens(m[1]).length && (holder = tokens(m[1])); });
+      if (line.indexOf('\t') >= 0) { // CSV/XLSX row, cells joined by \t: map columns by header name
+        var cells = line.split('\t').map((c) => c.replace(/^"|"$/g, '').trim());
+        if (cells.some((c) => /^date$/i.test(c)) && cells.some((c) => /^amount$/i.test(c))) return void (head = cells.map((c) => c.toLowerCase()));
+        if (!head) return;
+        // older PhonePe CSV writes time as "\t08:56", whose tab splits the row: drop the empty cell it leaves
+        if (cells.length > head.length) cells = cells.filter(Boolean);
+        var get = (h) => cells[head.indexOf(h)] || '', date = get('date'), time = get('time');
+        // ponytail: Excel serial date/time only if a user re-saved the XLSX (formats.md guess); rewrite as "YYYY-MM-DD HH:MM"
+        if (/^\d{5}(\.\d+)?$/.test(date)) {
+          var x = new Date(1899, 11, 30, 0, Math.floor((+date + (+time < 1 ? +time : 0)) * 1440 + 1e-6)), p = (n) => ('0' + n).slice(-2);
+          date = x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()) + ' ' + p(x.getHours()) + ':' + p(x.getMinutes());
+          time = '';
+        }
+        var details = get('transaction details'), type = get('transaction type'), amt = get('amount'), ref = get('utr') || get('upi ref no.');
+        var inst = /(\d{4})$/.exec(get('credit/debit instrument')); // older PhonePe CSV: a bare "XXXXXX7512"
+        if (inst) own.add(inst[1]);
+        // P2: Paytm self-transfers read "Transferred to <you>, <Bank> - <last4>" and are its only unsigned amounts
+        if (!type && /^transferred\s*to/i.test(details) && !/^[+-]/.test(amt)) return;
+        var t = parseBlock([date, time, details, ref && 'UTR ' + ref].join(' '), [type, amt, get('status')].join(' '));
+        if (t) out.push(t);
+      } else if (anchor(line.trim())) {
+        // Where narrations sit above their row line (ICICI 2026, Bank of Baroda), the UPI line just before a row line
+        // belongs to that row; so does a narration line holding a dd/mm/yyyy hh:mm cell, in any layout.
+        // ponytail: one line only; a two-line top half keeps its first line in the previous row.
+        var last = block && block[block.length - 1], carry = carried;
+        if (last && ((above && NARR_LED.test(last)) || (/\bUPI[A-Z]*\//.test(last) && /\d\/\d{4}\s+\d{1,2}:\d{2}/.test(last)))) {
+          carry = carry.concat(block.pop());
+          if (!block.length) block = null; // the date-time line had opened a block of its own
+        }
+        flush(); block = [line.trim()].concat(carry); carried = [];
+      }
+      else if (block && !PROSE.test(line)) block.push(line);
+      else if (above && NARR_LED.test(line)) carried.push(line); // top half of the first row
+    });
+    flush();
+    // Bank rows with no Dr/Cr marker or code take direction from the balance chain: previous balance ± amount = balance.
+    // ponytail: the oldest row has no previous balance, so without a marker it is assumed out.
+    // Newest-first (PNB, IOB) when most date steps go backwards; a stray row at either end can't flip it.
+    var steps = rows.reduce((n, r, i) => n + (i ? Math.sign(rows[i - 1].date - r.date) : 0), 0);
+    var newest = steps > 0, near = (x, y) => Math.abs(x - y) < 0.005;
+    rows.forEach((r, i) => {
+      var p = rows[newest ? i + 1 : i - 1];
+      if (!r.dir && p && p.balance !== null && r.balance !== null) r.dir = near(p.balance - r.amount, r.balance) ? 'out' : near(p.balance + r.amount, r.balance) ? 'in' : null;
+      if (r.t) r.t.dir = r.dir || 'out';
+    });
+    // A bank credit that reuses a debit's rrn and amount is the automatic reversal of a failed payment: both go.
+    // ponytail: assumes merchant refunds always get a fresh rrn.
+    var dirs = {}, key = (t) => t.ref + '|' + t.amount;
+    rows.forEach((r) => { if (r.t && r.t.ref) dirs[key(r.t)] = (dirs[key(r.t)] || '') + r.t.dir; });
+    rows.forEach((r) => { if (r.t) /out.*in|in.*out/.test(dirs[key(r.t)]) ? voided.add(r.t.ref) : out.push(r.t); });
+    // P4: a masked payee whose last-4 is one of the user's own accounts is a self-transfer.
+    // ponytail: only own accounts shown somewhere in this input are known; a transfer to any other own account counts as spending.
+    // H2: payments to the holder's own name are self-transfers too.
+    // A one-word payee equal to the holder's surname may be the holder or a relative: it still counts, but is never named.
+    // ponytail: a friend whose name prints as just that surname loses their name too.
+    var surname = holder && holder[holder.length - 1];
+    return out.filter((t) => !(masked(t.name) && own.has(t.name.slice(-4))) && !voided.has(t.ref) && !(holder && isHolder(t.name, holder)))
+      .map((t) => (surname && tokens(t.name).join(' ') === surname ? Object.assign(t, { name: '' }) : t));
+  }
+
+  // ---------- stats ----------
+  // ponytail: keyword list; a shop named like a person ("RAMESH") counts as a person, which is the chaiwala effect anyway.
+  var BIZ = /\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|enterprises?|traders?|trading|stores?|shop|mart|services?|solutions?|technologies|tech|retail|restaurant|hotel|medicals?|pharmacy|pharma|chemists?|clinic|hospitals?|properties|agency|agencies|industries|centre|center|station|petroleum|fuels?|motors|bank|india|online|payments?|kirana|general|electricals?|electronics|textiles?|jewell?ers|salon|studio|labs?|ventures|associates|society|school|college|academy|gold)\b/i;
+  // Spotlight exclusion (docs/wraps.md §6.4): health, insurance, loans, gambling, dating and alcohol never reach a card.
+  // ponytail: a starting list; tune it on real statements. Word edges keep "Hospitality", "Premium", "Better", "Republic" safe.
+  var SENSITIVE = /\bhospitals?\b|clinic|medic|pharm|chemist|diagnostic|pathlab|\blabs?\b|1mg|netmeds|dental|nursing|psych|therap|insurance|\blic\b|\bloans?\b|\bemi\b|financ|finserv|credit|kreditbee|moneyview|mpokket|lendingkart|dream11|my11circle|\bmpl\b|rummy|poker|casino|\bbet(?:ting|way|365)?\b|tinder|\bbumble\b|\bhinge\b|\bwines?\b|liquor|\bbeer|pub\b|\bbar\b|spirits/i;
+  var isPerson = (t) => !t.kind && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
+  var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name); // counts as spending, never named on a card
+  var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
+  var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
+  var isImpulse = (t) => t.kind === 'food' || t.kind === 'quick';
+  var isLate = (t) => isImpulse(t) && t.hour !== null && (t.hour >= 22 || t.hour <= 3);
+  var r2 = (n) => Math.round(n * 100) / 100;
+  var dayNo = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; // DST-proof day number
+  var dayOf = (n) => { var d = new Date(n * 864e5); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+  var days = (list) => [...new Set(list.map((t) => dayNo(t.date)))]; // ascending when list is
+
+  // [{name, amt, count, kind}] per payee, biggest amt first; display name is the earliest spelling.
+  function byPayee(txns) {
+    var m = {};
+    txns.forEach((t) => {
+      var k = t.name.toUpperCase().replace(/\s+/g, ' ').trim();
+      var g = m[k] || (m[k] = { name: t.name, amt: 0, count: 0, kind: t.kind });
+      g.amt = r2(g.amt + t.amount); g.count++;
+    });
+    return Object.values(m).sort((a, b) => b.amt - a.amt);
+  }
+
+  function buildStats(txns) {
+    // Dedupe only on equal UPI ref (an app and a bank statement can both carry a payment); timed copies sort first and win.
+    // Same-minute repeats without a shared ref are real payments (P3).
+    var seen = {};
+    var out = txns.filter((t) => t.dir === 'out' && t.date)
+      .sort((a, b) => (a.hour === null) - (b.hour === null))
+      .filter((t) => !t.ref || (!seen[t.ref] && (seen[t.ref] = 1)))
+      .sort((a, b) => a.date - b.date);
+    if (!out.length) return null;
+    var year = out[out.length - 1].date.getFullYear();
+    out = out.filter((t) => t.date.getFullYear() === year);
+    var n = out.length, count = (f) => out.filter(f).length;
+
+    var sum = (list) => r2(list.reduce((s, t) => s + t.amount, 0));
+    var people = out.filter(isPerson), biz = out.filter((t) => !isPerson(t) && !unnamed(t));
+    var top = byPayee(biz)[0] || byPayee(people)[0] || null; // no safe business: fall back to the top person
+    var friend = byPayee(people).sort((a, b) => b.count - a.count || b.amt - a.amt)[0] || null;
+    var big = biz.reduce((b, t) => (!b || t.amount > b.amount ? t : b), null);
+    var hourly = Array(24).fill(0), timed = out.filter((t) => t.hour !== null);
+    timed.forEach((t) => { hourly[t.hour] = r2(hourly[t.hour] + t.amount); });
+    var late = out.filter(isLate), impulse = out.filter(isImpulse);
+
+    // longest run of consecutive days with a payment; ties keep the earliest run
+    var d = days(out), run = 1, best = [d[0], d[0]];
+    for (var i = 1; i < d.length; i++) {
+      run = d[i] - d[i - 1] === 1 ? run + 1 : 1;
+      if (run > best[1] - best[0] + 1) best = [d[i] - run + 1, d[i]];
+    }
+    // longest gap, in days, between consecutive food/quick order dates
+    var od = days(impulse), gap = od.reduce((g, x, j) => (j ? Math.max(g, x - od[j - 1]) : 0), 0);
+
+    var s = {
+      year,
+      count: n,
+      total: sum(out),
+      topSpend: top && { name: biz.length ? top.name : firstName(top.name), amt: top.amt, count: top.count, kind: top.kind, person: !biz.length },
+      topPerson: friend && { name: firstName(friend.name), amt: friend.amt, count: friend.count },
+      peakHour: timed.length ? hourly.indexOf(Math.max(...hourly)) : null,
+      hourly,
+      late: { amt: sum(late), count: late.length, food: sum(late.filter((t) => t.kind === 'food')), quick: sum(late.filter((t) => t.kind === 'quick')) },
+      biggest: big && { name: big.name, amount: big.amount, date: big.date },
+      first: { hour: out[0].hour, name: unnamed(out[0]) ? null : shown(out[0]) },
+      streak: { days: best[1] - best[0] + 1, from: dayOf(best[0]), to: dayOf(best[1]) },
+      deliveryBreak: impulse.length < 10 ? null : gap,
+      people: byPayee(people).length,
+      firstDate: out[0].date,
+      lastDate: out[n - 1].date,
+      impulse: sum(impulse),
+      impulseCount: impulse.length,
+    };
+    // Persona: the first rule that fits wins, checked in this order (shares are of the year's payment count n):
+    //   1 midnight-snacker  10+ late food/quick orders, and they are 20%+ of all food/quick orders
+    //   2 delivery-devotee  food/quick orders are 15%+ of payments
+    //   3 commuter          24+ ride payments (twice a month) and 10%+ of payments
+    //   4 chai-loyalist     the most-paid person got 24+ payments and 10%+ of payments
+    //   5 subscriber        12+ subscription payments (one service all year, or two for half of it)
+    //   6 weekend-spender   40%+ of payments on Sat/Sun (an even spread is 29%)
+    //   7 chhutta-king      50+ payments under ₹100, and they are 40%+ of payments
+    //   8 calm-spender      everyone else
+    // ponytail: thresholds are guesses; tune them on real statements.
+    var rides = count((t) => t.kind === 'ride');
+    s.persona = late.length >= 10 && late.length >= 0.2 * impulse.length ? 'midnight-snacker'
+      : impulse.length >= 0.15 * n ? 'delivery-devotee'
+      : rides >= 24 && rides >= 0.1 * n ? 'commuter'
+      : friend && friend.count >= 24 && friend.count >= 0.1 * n ? 'chai-loyalist'
+      : count((t) => t.kind === 'sub') >= 12 ? 'subscriber'
+      : count((t) => t.date.getDay() % 6 === 0) >= 0.4 * n ? 'weekend-spender'
+      : count((t) => t.amount < 100) >= Math.max(50, 0.4 * n) ? 'chhutta-king'
+      : 'calm-spender';
+    return s;
+  }
+
+  return { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS };
+})();
+
+if (typeof module === 'object') module.exports = { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS };
