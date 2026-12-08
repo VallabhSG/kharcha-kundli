@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mFA/qCpRX2RVHoPA5SP+DAOVP/19jEO9XG+bAeZJXVE='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ev3kvfpxCKzRMwxoiKoPNFbHrLXGEq7RZYRZDKes/0c='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -542,15 +542,8 @@ const low = t => t[0].toLowerCase() + t.slice(1);
 // Cards 3 and 8 let the person flip that default ("Show name" / "Hide name"), per card, in page memory only.
 const nameFlip = {};
 const nameShown = (n, s) => (n === 3 ? !!(s.topSpend.known || s.topSpend.person) : !!s.biggest.known) !== !!nameFlip[n];
-// Card 1's first payee: first.known / first.person once the parser sends them; until then a name counts only if it
-// matches a known topSpend or biggest, or the top person. Otherwise card 1 shows the time and date only.
-function firstName(s) {
-  const f = s.first || {}, n = f.name;
-  if (!n) return '';
-  const ok = 'known' in f || 'person' in f ? f.known || f.person
-    : [s.topSpend, s.biggest].some(x => x && x.known && x.name === n) || [s.topPerson, s.topSpend?.person && s.topSpend].some(x => x && x.name === n);
-  return ok ? nice(n) : '';
-} // set by paint() before every draw; owner is the optional typed first name, memory only
+// Card 1's first payee: a person's first name or a known brand; anything else (or a missing flag) shows the time and date only.
+const firstName = s => { const f = s.first || {}; return f.name && (f.person || f.known) ? nice(f.name) : ''; }; // set by paint() before every draw; owner is the optional typed first name, memory only
 const JHALAR = new Path2D('M0 0H1080V96' + Array.from({length: 18}, (_, i) => `A30 30 0 0 1 ${1020 - 60 * i} 96`).join('') + 'Z');
 // The top band: 18 motifs every 60px in the band colour, then the band rect over them. Everything stays above y 200.
 function motifBand(c, ground, color) {
