@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-xG9uMhJizQ1t4SSmkqQO7ajdsXvsnCYic99KRA8eQDQ='; style-src 'sha256-JFZW9JtF1WesWyi1hvisgjhNRo8xwRlIyTkWR37DD3M='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-4aaOZppwWry3iG4uA329sctvKWjQrYIlR9zSp8PDabk='; style-src 'sha256-JFZW9JtF1WesWyi1hvisgjhNRo8xwRlIyTkWR37DD3M='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -542,13 +542,15 @@ function rangoli(c, x, y, R, s) {
     c.beginPath(); c.ellipse(x + d * Math.cos(a), y + d * Math.sin(a), L / 2, 0.06 * R, a, 0, 2 * Math.PI); c.fill();
     c.fillStyle = K.doodh; dot(c, x + 0.95 * R * Math.cos(b), y + 0.95 * R * Math.sin(b), 0.018 * R);
   }
-  const order = ['food', 'quick', 'shop', 'ride', 'travel', 'sub', 'bill', 'person', 'other'], kinds = s.kinds || {};
-  const all = order.reduce((t, k) => t + (kinds[k] || 0), 0);
+  // Known kinds in a fixed order, then any others (rent, or a kind added later) sorted by name, so the ring stays deterministic.
+  const base = ['food', 'quick', 'shop', 'ride', 'travel', 'sub', 'bill', 'person', 'other'], kinds = s.kinds || {};
+  const order = [...base, ...Object.keys(kinds).filter(k => !base.includes(k)).sort()];
+  const all = order.reduce((t, k) => t + (+kinds[k] > 0 ? +kinds[k] : 0), 0);
   if (all) {
     let a0 = -90, i = 0;
     c.lineWidth = 0.05 * R;
     for (const k of order) {
-      const span = 360 * (kinds[k] || 0) / all;
+      const span = 360 * (+kinds[k] > 0 ? +kinds[k] : 0) / all;
       if (!span) continue;
       if (span > 4) { c.strokeStyle = i % 2 ? K.haldi : K.doodh; c.beginPath(); c.arc(x, y, 0.30 * R, rad(a0), rad(a0 + span - 4)); c.stroke(); }
       a0 += span; i++;
@@ -766,8 +768,9 @@ const CARDS = [
     return `${num(s.count)} UPI payments in ${s.year}. ${inr(s.total)} in all. ${perDay} ${hook}`;
   }},
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
-    const t = s.topSpend, name = nice(t.name), person = !!t.person, kind = CONV[t.kind] ? t.kind : 'chai';
-    const [price, unit, basis, kicker] = CONV[kind], units = person ? 0 : Math.floor(t.amt / price);
+    // travel, bill and a null-kind business take the chai conversion (copy.md); any other kind (rent, or one added later) gets none.
+    const t = s.topSpend, name = nice(t.name), person = !!t.person, kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
+    const [price, unit, basis, kicker] = CONV[kind] || [Infinity], units = person ? 0 : Math.floor(t.amt / price);
     const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' ? ['ride', 'rides'] : ['payment', 'payments'];
     const count = plural(t.count, ...word);
     base(c, K.sindoor, K.haldi, K.haldi, K.doodh);

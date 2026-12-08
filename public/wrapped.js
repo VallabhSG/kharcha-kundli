@@ -17,7 +17,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15) }, // a business: people never show here
     first: { hour: 8, min: 12, name: 'Ramesh' }, // 1 Jan, 8:12 AM chai
     weekday: [212, 168, 171, 165, 178, 186, 204], // Sun..Sat
-    kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, person: 520, other: 379 },
+    kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, rent: 12, person: 520, other: 367 },
     median: 118,
     type: { clock: 'night', rhythm: 'steady', circle: 'brands', ticket: 'chhutta', code: 'night-steady-brands-chhutta' },
     flavor: 'food',
@@ -28,7 +28,6 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     lastDate: new Date(2026, 11, 7, 22, 41),
     impulse: 52300,
     impulseCount: 180,
-    persona: 'midnight-snacker',
   };
 
   // ?demo=2: a contrasting Daily Commuter year (Uber on top, 8 AM peak, long streak, hardly any late nights).
@@ -46,7 +45,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     biggest: { name: 'IRCTC', amount: 4860, date: new Date(2026, 9, 18, 7, 42) },
     first: { hour: 7, min: 48, name: 'Uber' },
     weekday: [40, 138, 141, 136, 139, 128, 20],
-    kinds: { food: 52, quick: 12, shop: 41, ride: 268, travel: 9, sub: 12, bill: 30, person: 236, other: 82 },
+    kinds: { food: 52, quick: 12, shop: 41, ride: 268, travel: 9, sub: 12, bill: 30, rent: 12, person: 236, other: 70 },
     median: 180,
     type: { clock: 'day', rhythm: 'steady', circle: 'brands', ticket: 'bada', code: 'day-steady-brands-bada' },
     flavor: 'ride',
@@ -57,7 +56,6 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     lastDate: new Date(2026, 11, 8, 19, 5),
     impulse: 14980,
     impulseCount: 64,
-    persona: 'commuter',
   };
 
   // pdf.js items -> one string per visual row: sort by y (top first), chain items within 3pt into a row, x-sort each row.
@@ -123,6 +121,18 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var APP_LED = new RegExp('^\\s*(?:' + VERB.source + ')', 'i');
   // [payee pattern, brand, kind]: legal entities -> brands (formats.md §7 plus well-known parents).
   var BRANDS = [
+    // rent platforms (E1h)
+    [/no\s*broker/i, 'NoBroker', 'rent'],
+    [/\brent\s*pay\b|cred\s*rent/i, 'RentPay', 'rent'],
+    [/housing\.com/i, 'Housing.com', 'rent'],
+    [/magic\s*bricks/i, 'MagicBricks', 'rent'],
+    [/red\s*giraffe/i, 'RedGiraffe', 'rent'],
+    [/nest\s*away/i, 'NestAway', 'rent'],
+    [/\bzolo\b/i, 'Zolo', 'rent'],
+    [/stanza\s*living|dtwelve/i, 'Stanza Living', 'rent'],
+    [/\bcolive\b/i, 'Colive', 'rent'],
+    [/\bsettl\b/i, 'Settl', 'rent'],
+    [/\bhousr\b/i, 'Housr', 'rent'],
     [/instamart/i, 'Swiggy Instamart', 'quick'],
     [/swiggy|bundl/i, 'Swiggy', 'food'],
     [/blinkit|grofers|blink\s*commerce/i, 'Blinkit', 'quick'],
@@ -159,6 +169,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/\bjio\b/i, 'Jio', 'bill'],
   ];
   // ponytail: keyword guess for independent eateries; misses names without a food word.
+  // Rent labels some apps print ("House Rent", "Rent Payment"): rent, keeping the payee's name.
+  var RENTISH = /\b(?:house|room|pg|flat)\s*rent\b|\brent\s*payment\b/i;
   var FOODISH = /restaurant|biryani|\bcafe\b|bakery|bakers|kitchen|dhaba|pizza|burger|sweets|\bfoods?\b/i;
 
   var num = (s) => parseFloat(s.replace(/,/g, ''));
@@ -205,6 +217,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     name = verb[3] || name || (v ? v[0] : '');
     var kind = verb[2] || null, brand = BRANDS.find((b) => b[0].test(name));
     if (brand) { name = brand[1]; kind = brand[2]; }
+    else if (!kind && RENTISH.test(name)) kind = 'rent';
     else if (!kind && FOODISH.test(name)) kind = 'food';
     return { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || inst || verb[1], name, kind, ref };
   }
@@ -258,6 +271,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     if (!name || /@|\d/.test(name) || /^[a-z0-9._-]+$/.test(name) || /^(NA|UPI)$/i.test(name)) name = '';
     var vpa = f.find((x) => x.includes('@')) || '', kind = null, brand = BRANDS.find((b) => b[0].test(name || vpa));
     if (brand) { name = brand[1]; kind = brand[2]; }
+    else if (RENTISH.test(name)) kind = 'rent';
     else if (FOODISH.test(name)) kind = 'food';
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
     return row;
@@ -368,7 +382,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var SENSITIVE = /\bhospitals?\b|clinic|medic|pharm|chemist|diagnostic|pathlab|\blabs?\b|1mg|netmeds|dental|nursing|psych|therap|insurance|\blic\b|\bloans?\b|\bemi\b|financ|finserv|credit|kreditbee|moneyview|mpokket|lendingkart|dream11|my11circle|\bmpl\b|rummy|poker|casino|\bbet(?:ting|way|365)?\b|tinder|\bbumble\b|\bhinge\b|\bwines?\b|liquor|\bbeer|pub\b|\bbar\b|spirits/i;
   var BRAND_NAMES = new Set(BRANDS.map((b) => b[1]));
   var isPerson = (t) => !t.kind && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
-  var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name); // counts as spending, never named on a card
+  var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name) || t.kind === 'rent'; // counts as spending, never named on a card
   var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
   var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
   var isImpulse = (t) => t.kind === 'food' || t.kind === 'quick';
@@ -400,6 +414,31 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // ponytail: ticket. Chhutta means the typical (median) payment is under ₹150, about a snack or an auto ride.
   var CHHUTTA_BELOW = 150;
 
+  // Rent (E1h): the same payee in 3+ months, at ₹3,000+, within ±15% of that payee's typical large payment.
+  // ponytail: any large fixed monthly payment (school fees, a salary) reads as rent too, and like rent is never spotlighted.
+  var RENT_MIN = 3000, RENT_SPREAD = 0.15, RENT_MONTHS = 3;
+  // ponytail: the food keyword guess holds only for payees whose median payment is under ₹1,500 (a meal, not a PG).
+  var FOOD_MEDIAN_MAX = 1500;
+  var median = (a) => { a = a.slice().sort((x, y) => x - y); var m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+  // Per payee: mark fixed monthly payments as rent (unless the payee is a named non-rent brand), and drop the food
+  // keyword guess where it doesn't fit. Returns copies; the input Txns are untouched.
+  function withRent(out) {
+    var groups = {}, rent = new Set(), recurring = new Set();
+    out.forEach((t) => { var k = t.name.toUpperCase().replace(/\s+/g, ' ').trim(); if (k) (groups[k] = groups[k] || []).push(t); });
+    Object.values(groups).forEach((g) => {
+      if (BRAND_NAMES.has(g[0].name) && g[0].kind && g[0].kind !== 'rent') return;
+      var big = g.filter((t) => t.amount >= RENT_MIN), m = big.length ? median(big.map((t) => t.amount)) : 0;
+      var near = big.filter((t) => Math.abs(t.amount - m) <= RENT_SPREAD * m);
+      if (new Set(near.map((t) => t.date.getFullYear() * 12 + t.date.getMonth())).size >= RENT_MONTHS) { near.forEach((t) => rent.add(t)); recurring.add(g); }
+    });
+    return out.map((t) => {
+      var g = groups[t.name.toUpperCase().replace(/\s+/g, ' ').trim()], kind = t.kind;
+      if (rent.has(t)) kind = 'rent';
+      else if (kind === 'food' && !BRAND_NAMES.has(t.name) && g && (recurring.has(g) || median(g.map((x) => x.amount)) >= FOOD_MEDIAN_MAX)) kind = null;
+      return kind === t.kind ? t : Object.assign({}, t, { kind });
+    });
+  }
+
   function buildStats(txns) {
     // Dedupe only on equal UPI ref (an app and a bank statement can both carry a payment); timed copies sort first and win.
     // Same-minute repeats without a shared ref are real payments (P3).
@@ -410,8 +449,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       .sort((a, b) => a.date - b.date);
     if (!out.length) return null;
     var year = out[out.length - 1].date.getFullYear();
-    out = out.filter((t) => t.date.getFullYear() === year);
-    var n = out.length, count = (f) => out.filter(f).length;
+    out = withRent(out.filter((t) => t.date.getFullYear() === year));
+    var n = out.length;
 
     var sum = (list) => r2(list.reduce((s, t) => s + t.amount, 0));
     var people = out.filter(isPerson), biz = out.filter((t) => !isPerson(t) && !unnamed(t));
@@ -444,7 +483,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       first: { hour: out[0].hour, min: out[0].hour === null ? null : out[0].date.getMinutes(), name: unnamed(out[0]) ? null : shown(out[0]) },
       weekday: out.reduce((w, t) => (w[t.date.getDay()]++, w), Array(7).fill(0)), // 0 = Sunday
       kinds: out.reduce((k, t) => (k[t.kind || (isPerson(t) ? 'person' : 'other')]++, k),
-        { food: 0, quick: 0, shop: 0, ride: 0, travel: 0, sub: 0, bill: 0, person: 0, other: 0 }),
+        { food: 0, quick: 0, shop: 0, ride: 0, travel: 0, sub: 0, bill: 0, rent: 0, person: 0, other: 0 }),
       streak: { days: best[1] - best[0] + 1, from: dayOf(best[0]), to: dayOf(best[1]) },
       deliveryBreak: impulse.length < 10 ? null : gap,
       people: byPayee(people).length,
@@ -464,25 +503,6 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     tp.code = [tp.clock, tp.rhythm, tp.circle, tp.ticket].join('-');
     s.type = tp;
     s.flavor = s.topSpend ? (s.topSpend.person ? 'person' : s.topSpend.kind) : null;
-    // Persona (old, 8 values; goes once cards 9 and 10 use type): the first rule that fits wins, checked in this order (shares are of the year's payment count n):
-    //   1 midnight-snacker  10+ late food/quick orders, and they are 20%+ of all food/quick orders
-    //   2 delivery-devotee  food/quick orders are 15%+ of payments
-    //   3 commuter          24+ ride payments (twice a month) and 10%+ of payments
-    //   4 chai-loyalist     the most-paid person got 24+ payments and 10%+ of payments
-    //   5 subscriber        12+ subscription payments (one service all year, or two for half of it)
-    //   6 weekend-spender   40%+ of payments on Sat/Sun (an even spread is 29%)
-    //   7 chhutta-king      50+ payments under ₹100, and they are 40%+ of payments
-    //   8 calm-spender      everyone else
-    // ponytail: thresholds are guesses; tune them on real statements.
-    var rides = count((t) => t.kind === 'ride');
-    s.persona = late.length >= 10 && late.length >= 0.2 * impulse.length ? 'midnight-snacker'
-      : impulse.length >= 0.15 * n ? 'delivery-devotee'
-      : rides >= 24 && rides >= 0.1 * n ? 'commuter'
-      : friend && friend.count >= 24 && friend.count >= 0.1 * n ? 'chai-loyalist'
-      : count((t) => t.kind === 'sub') >= 12 ? 'subscriber'
-      : count((t) => t.date.getDay() % 6 === 0) >= 0.4 * n ? 'weekend-spender'
-      : count((t) => t.amount < 100) >= Math.max(50, 0.4 * n) ? 'chhutta-king'
-      : 'calm-spender';
     return s;
   }
 
