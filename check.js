@@ -24,6 +24,7 @@ test('SAMPLE_STATS passes every "Shows when" gate of the 10 cards', () => {
   assert.ok(s.biggest && s.biggest.amount > 0 && s.biggest.date instanceof Date); // 8 biggest, a business
   assert.ok(/^(day|night)-(steady|bursty)-(people|brands)-(chhutta|bada)$/.test(s.type.code)); // 9 personality
   assert.ok(s.people > 0);                                             // 10 summary grid line
+  assert.deepStrictEqual([s.topSpend.known, s.biggest.known, SAMPLE_STATS_ALT.topSpend.known, SAMPLE_STATS_ALT.biggest.known], [true, false, true, true]);
   // D5: weekday and kinds both add up to the payment count; first.min goes with firstDate
   assert.strictEqual(s.weekday.reduce((a, b) => a + b), s.count);
   assert.strictEqual(Object.values(s.kinds).reduce((a, b) => a + b), s.count);
@@ -696,13 +697,13 @@ const YEAR_STATS = {
   year: 2026,
   count: 12,
   total: 53315,
-  topSpend: { name: 'Swiggy', amt: 1050, count: 2, kind: 'food', person: false },
+  topSpend: { name: 'Swiggy', amt: 1050, count: 2, kind: 'food', person: false, known: true },
   topPerson: { name: 'RAMESH', amt: 65, count: 4 },
   peakHour: 10,
   //       0  1  2  3    4    5  6  7  8   9  10     11 12   13 14 15 16 17 18 19 20 21   22   23
   hourly: [0, 0, 0, 300, 200, 0, 0, 0, 65, 0, 50000, 0, 800, 0, 0, 0, 0, 0, 0, 0, 0, 600, 450, 900],
   late: { amt: 750, count: 2, food: 450, quick: 300 },
-  biggest: { name: 'Uber', amount: 900, date: new Date(2026, 5, 1, 23, 30) }, // rent to PRIYA is a person: never shown
+  biggest: { name: 'Uber', amount: 900, date: new Date(2026, 5, 1, 23, 30), known: true }, // rent to PRIYA is a person: never shown
   first: { hour: 8, min: 10, name: 'RAMESH' },
   //        Sun Mon Tue Wed Thu Fri Sat   (1 Jan 2026 is a Thursday)
   weekday: [3, 3, 1, 3, 2, 0, 0],
@@ -854,10 +855,10 @@ test('privacy: people cut to first name (honorifics dropped), businesses whole; 
     tx('2026-01-01 10:00', 42000, 'Sharma Properties'),
     tx('2026-01-02 10:00', 500, 'Mr RAHUL SINGH'),
   ]);
-  assert.deepStrictEqual(s.biggest, { name: 'Sharma Properties', amount: 42000, date: new Date(2026, 0, 1, 10, 0) });
+  assert.deepStrictEqual(s.biggest, { name: 'Sharma Properties', amount: 42000, date: new Date(2026, 0, 1, 10, 0), known: false }); // not from the brand map
   assert.deepStrictEqual(s.topPerson, { name: 'RAHUL', amt: 500, count: 1 });
   const people = buildStats([tx('2026-01-01 10:00', 25000, 'PRIYA SHARMA'), tx('2026-01-02 10:00', 15, 'RAMESH KUMAR')]);
-  assert.deepStrictEqual(people.topSpend, { name: 'PRIYA', amt: 25000, count: 1, kind: null, person: true });
+  assert.deepStrictEqual(people.topSpend, { name: 'PRIYA', amt: 25000, count: 1, kind: null, person: true, known: false });
   assert.strictEqual(people.biggest, null);
   assert.ok(!JSON.stringify(people).includes('SHARMA') && !JSON.stringify(people).includes('KUMAR'));
 });
@@ -1029,6 +1030,42 @@ test('Q3 merchants: business words, category hints, a brand from the VPA, P2M an
   assert.deepStrictEqual([sa.people, sa.topPerson.count, sa.topSpend.person], [1, 1, false]); // the P2A row is the only person
   // sensitive names cut short by the bank stay off cards
   assert.strictEqual(buildStats([tx('2026-01-01 10:00', 900, 'APOLLO HOS'), tx('2026-01-02 10:00', 700, 'BAJAJ FIN')]).topSpend, null);
+});
+
+test('Q4: the sensitive list covers health chains and platforms, diagnostics, insurance, loans and BNPL, betting, dating and liquor; look-alikes stay visible', () => {
+  const st = (name) => buildStats([tx('2026-01-01 10:00', 50000, name), tx('2026-01-02 10:00', 300, 'Swiggy', 'food')]);
+  const hidden = (name) => { const x = st(name); return x.biggest.name !== name && x.people === 0; }; // not spotlit, and not read as a person either
+  const sensitive = ['Fortis Healthcare', 'Manipal Hospitals', 'Max Healthcare', 'Medanta', 'Narayana Health', 'Aster CMI', 'Cloudnine Hospital', 'KIMS',
+    'Practo Technologies', 'Truemeds', 'MediBuddy', 'Metropolis Healthcare', 'Redcliffe Labs', 'City Path Lab', 'Sai Medical Stores', 'Family Health Centre',
+    'Care Health Insurance', 'ACKO General', 'Go Digit General', 'PolicyBazaar', 'HDFC Ergo', 'Navi Finserv', 'Slice Card', 'LazyPay', 'Simpl Pay', 'Fibe',
+    'Kissht', 'CASHe', 'Bajaj Finserv', 'WinZO Games', 'A23 Rummy', 'Aisle Network', 'TrulyMadly', 'Kingfisher Beer Theka', 'Royal Spirits'];
+  for (const n of sensitive) assert.ok(hidden(n), n);
+  const visible = ['Barbeque Nation Hospitality Ltd', 'Glow Haircare Salon', 'Brahmin Coffee Bar', 'Fresh Juice Bar', 'Car Care Centre',
+    'Navi Mumbai Sweets', 'Pizza Slice Cafe', 'Metro Cash and Carry', 'Hotel Annapoorna'];
+  for (const n of visible) assert.ok(!hidden(n), n);
+});
+
+test('Q4: topSpend.known and biggest.known are true only for names from the brand map', () => {
+  const st = buildStats([tx('2026-01-01 10:00', 900, 'Swiggy', 'food'), tx('2026-01-02 10:00', 2500, 'KRISHNA TEXTILES')]);
+  assert.deepStrictEqual([st.topSpend.name, st.topSpend.known, st.biggest.name, st.biggest.known], ['KRISHNA TEXTILES', false, 'KRISHNA TEXTILES', false]);
+  const br = buildStats([tx('2026-01-01 10:00', 900, 'Swiggy', 'food')]);
+  assert.deepStrictEqual([br.topSpend.known, br.biggest.known], [true, true]);
+});
+
+test('Q4 honest merchant cues for unseen names: camelCase brands, "-wala" shops, trade words, and word stems in a bank VPA', () => {
+  const row = (who) => T('Sep 25, 2026', '06:33 PM', 'Paid to ' + who, 'T1', 'U', 'DEBIT', 'Paid by XXXX1234', '500');
+  const got = parseLines([PHONEPE_HEAD, ...['ShelfHive', 'Kulfiwala Corner', 'Annapurna Rasoi', 'Gokul Dairy', 'SkyHigh Airlines', 'TuneBox Music', 'Neha Gupta'].map(row)]);
+  const st = buildStats(got);
+  assert.deepStrictEqual([st.people, st.kinds.food, st.kinds.quick, st.kinds.travel, st.kinds.sub], [1, 1, 1, 1, 1]); // Neha is the only person
+  assert.deepStrictEqual(bank([ // name cut to 10 characters; the VPA keeps the trade
+    '01/04/2026 500.00 DR 9500.00 UPI/DR/612345679201/PRAKASH MU/YESB/prakashtiffin@ybl',
+    '02/04/2026 300.00 DR 9200.00 UPI/DR/612345679202/RAMESH SHA/YESB/rameshtraders@ybl',
+    '03/04/2026 100.00 DR 9100.00 UPI/DR/612345679203/SUNITA RAO/YESB/sunita.rao@ybl',
+  ]).map((t) => t[7]), ['food', null, null]);
+  const bs = buildStats(parseLines(['01/04/2026 500.00 DR 9500.00 UPI/DR/612345679201/PRAKASH MU/YESB/prakashtiffin@ybl',
+    '02/04/2026 300.00 DR 9200.00 UPI/DR/612345679202/RAMESH SHA/YESB/rameshtraders@ybl',
+    '03/04/2026 100.00 DR 9100.00 UPI/DR/612345679203/SUNITA RAO/YESB/sunita.rao@ybl']));
+  assert.strictEqual(bs.people, 1); // only Sunita
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

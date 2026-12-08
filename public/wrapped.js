@@ -7,14 +7,14 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     year: 2026,
     count: 1284,
     total: 342810,
-    topSpend: { name: 'Swiggy', amt: 48200, count: 161, kind: 'food', person: false },
+    topSpend: { name: 'Swiggy', amt: 48200, count: 161, kind: 'food', person: false, known: true },
     topPerson: { name: 'Ramesh', amt: 3180, count: 212 },
     peakHour: 21,
     // rupees per hour of day, sums to total; evening peak at 9 PM
     hourly: [3100, 1450, 620, 310, 0, 120, 980, 4200, 9850, 14300, 42600, 9100,
       12400, 20800, 8900, 7400, 8200, 11600, 24580, 30500, 48900, 61240, 13200, 8460],
     late: { amt: 14920, count: 37, food: 10870, quick: 4050 },
-    biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15) }, // a business: people never show here
+    biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15), known: false }, // a business: people never show here
     first: { hour: 8, min: 12, name: 'Ramesh' }, // 1 Jan, 8:12 AM chai
     weekday: [212, 168, 171, 165, 178, 186, 204], // Sun..Sat
     kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, rent: 12, person: 520, other: 367 },
@@ -42,14 +42,14 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     year: 2026,
     count: 742,
     total: 215180,
-    topSpend: { name: 'Uber', amt: 46880, count: 214, kind: 'ride', person: false },
+    topSpend: { name: 'Uber', amt: 46880, count: 214, kind: 'ride', person: false, known: true },
     topPerson: { name: 'Suresh', amt: 4120, count: 61 },
     peakHour: 8,
     // morning and evening commute peaks; sums to total
     hourly: [0, 0, 0, 0, 0, 120, 1840, 14620, 38450, 22310, 9870, 6240,
       11380, 9650, 5120, 4380, 6910, 14260, 26940, 22150, 13480, 6820, 640, 0],
     late: { amt: 640, count: 2, food: 640, quick: 0 },
-    biggest: { name: 'IRCTC', amount: 4860, date: new Date(2026, 9, 18, 7, 42) },
+    biggest: { name: 'IRCTC', amount: 4860, date: new Date(2026, 9, 18, 7, 42), known: true },
     first: { hour: 7, min: 48, name: 'Uber' },
     weekday: [40, 138, 141, 136, 139, 128, 20],
     kinds: { food: 52, quick: 12, shop: 41, ride: 268, travel: 9, sub: 12, bill: 30, rent: 12, person: 236, other: 70 },
@@ -209,12 +209,22 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // ponytail: keyword guess for independent eateries; misses names without a food word.
   // Rent labels some apps print ("House Rent", "Rent Payment"): rent, keeping the payee's name.
   var RENTISH = /\b(?:house|room|pg|flat)\s*rent\b|\brent\s*payment\b/i;
-  var FOODISH = /restaurant|biryani|\bcafe\b|bakery|bakers|kitchen|dhaba|pizza|burger|sweets|\bfoods?\b|coffee|\bchai\b|\btea\s*stall|juice|bhavan|upahar|tiffin|canteen|\bmess\b|chaat/i;
+  var FOODISH = /restaurant|biryani|\bcaf[eé]\b|bakery|bakers|kitchen|dhaba|pizza|burger|sweets|\bfoods?\b|coffee|\bchai\b|\btea\s*stall|juice|bhavan|upahar|tiffin|canteen|\bmess\b|chaat|bhojan|rasoi|\bmomos?\b|patisserie|confection|\bcakes?\b|ice\s*cream|creamery|eatery|\beats\b|grill|tandoor|\bdosa|\bidli|thali|mithai|halwai|bistro|\bdiner\b|darbar|shawarma|kebab|falooda|lassi|\bpaan\b|snacks/i;
   // ponytail: keyword guesses for unbranded utilities, transit and shops; a "Power Gym" would read as a bill.
-  var BILLISH = /\b(?:gas|power|electricity|energy|broadband|fibernet|water\s*(?:board|supply)|cable\s*tv)\b/i;
-  var RIDEISH = /\bmetro\b|\brail\s*corp|\bcabs?\b|\btaxi\b|\bparking\b|\btoll\s*plaza/i;
-  var SHOPISH = /\bsupermarkets?\b|\bsupermarts?\b|\bhypermarket\b|\bsports\b|\bfootwear\b|\bfashions?\b|\bgarments\b|\bdepartmental\b/i;
-  var hint = (name) => (RENTISH.test(name) ? 'rent' : FOODISH.test(name) ? 'food' : BILLISH.test(name) ? 'bill' : RIDEISH.test(name) ? 'ride' : SHOPISH.test(name) ? 'shop' : null);
+  var BILLISH = /\b(?:gas|power|electricity|energy|broadband|fibernet|water\s*(?:board|supply)|cable\s*tv|prepaid|postpaid|telecom)\b/i;
+  var RIDEISH = /\bmetro\b|\brail\s*corp|\bcabs?\b|\btaxi\b|\bparking\b|\btoll\s*plaza|\brides?\b|\bbikes\b|rickshaw/i;
+  var SHOPISH = /\bsupermarkets?\b|\bsupermarts?\b|\bhypermarket\b|\bsports\b|\bfootwear\b|\bfashions?\b|\bgarments\b|\bdepartmental\b|\bshoppers?\b|\bmall\b|\bappliances\b|\bopticals?\b|\bwatches\b|\bsarees?\b|boutique|stationery|\btoys\b|furniture|\bsales\b/i;
+  var QUICKISH = /\bgroc(?:er|ery|eries)\b|\bdairy\b|\bmilk\b|\bbasket\b|vegetables|\bfruits\b/i;
+  var SUBISH = /subscription|\bmusic\b|streaming|\bott\b/i;
+  var TRAVELISH = /airlines|airways|aviation|\bair\s*india\b|\btravels\b|\btours\b|holidays|\bbus(?:es)?\b|\btrips?\b/i;
+  var HINTS = [[RENTISH, 'rent'], [FOODISH, 'food'], [BILLISH, 'bill'], [RIDEISH, 'ride'], [SHOPISH, 'shop'], [QUICKISH, 'quick'], [SUBISH, 'sub'], [TRAVELISH, 'travel']];
+  var hint = (name) => (HINTS.find((h) => h[0].test(name)) || [])[1] || null;
+  // The same word stems inside a VPA (bank rows keep it whole when the name is cut short): "malgudtiffin@ybl".
+  var VPA_HINTS = [[/tiffin|biryan|bhojan|coffee|bakery|bakers|kitchen|sweets|momo|dhaba|cafe|restau|eatery|canteen|chaat/, 'food'],
+    [/power|electric|broadband|fibernet|watersupply|gasagency/, 'bill'], [/metro|cabs|taxi/, 'ride'], [/dairy|milk|grocer|basket/, 'quick'],
+    [/fashion|retail|supermar|footwear|garment|electronic/, 'shop'], [/airline|airways|travels|tours/, 'travel']];
+  // Words in a VPA that only a business uses.
+  var VPA_BIZ = /traders|agenc|enterpris|wholesale|store|mart|textile|steel|hardware|packag|industr|services|solutions|retail/;
   // Merchant VPAs: PhonePe QR (q…@ybl), Paytm QR, BharatPe, Razorpay, Google Pay for Business. They mark a business.
   var MERCHANT_VPA = /^(?:q\d{6,}|paytmqr|paytm-\d|bharatpe|gpay-\d)|\.rzp@|@okbiz/i;
 
@@ -322,9 +332,9 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var vpa = (f.find((x) => x.includes('@')) || '').replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
     var brand = BRANDS.find((b) => b[0].test(name)) || (vpa && BRANDS.find((b) => { var m = b[0].exec(local); return m && m.index === 0; }));
     if (brand) { name = brand[1]; kind = brand[2]; }
-    else kind = hint(name);
+    else kind = hint(name) || (local && (VPA_HINTS.find((h) => h[0].test(local.toLowerCase())) || [])[1]) || null;
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
-    if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa)) row.t.merchant = true; // a business even when its name looks like a person's
+    if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa) || VPA_BIZ.test(local.toLowerCase())) row.t.merchant = true; // a business even when its name looks like a person's
     return row;
   }
 
@@ -443,12 +453,38 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
 
   // ---------- stats ----------
   // ponytail: keyword list; a shop named like a person ("RAMESH") counts as a person, which is the chaiwala effect anyway.
-  var BIZ = /\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|enterprises?|traders?|trading|stores?|shop|mart|services?|solutions?|technologies|tech|retail|restaurant|hotel|medicals?|pharmacy|pharma|chemists?|clinic|hospitals?|properties|agency|agencies|industries|centre|center|station|petroleum|fuels?|motors|bank|india|online|payments?|kirana|general|electricals?|electronics|textiles?|jewell?ers|salon|studio|labs?|ventures|associates|society|school|college|academy|gold|sports|power|gas|supermarts?|supermarket|wholesale|metro|coffee|stall|smart|premium|cabs|travels|tours|transport|logistics|distributors|provisions|emporium|bazaar|opticals|garments|fashions?|footwear|telecom|communications|cable|broadband|systems|infotech|media|digital|exports|works|lodge|residency|canteen|mess|juice)\b/i;
+  var BIZ = /\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|enterprises?|traders?|trading|stores?|shop|mart|services?|solutions?|technologies|tech|retail|restaurant|hotel|medicals?|pharmacy|pharma|chemists?|clinic|hospitals?|properties|agency|agencies|industries|centre|center|station|petroleum|fuels?|motors|bank|india|online|payments?|kirana|general|electricals?|electronics|textiles?|jewell?ers|salon|studio|labs?|ventures|associates|society|school|college|academy|gold|sports|power|gas|supermarts?|supermarket|wholesale|metro|coffee|stall|smart|premium|cabs|travels|tours|transport|logistics|distributors|provisions|emporium|bazaar|opticals|garments|fashions?|footwear|telecom|communications|cable|broadband|systems|infotech|media|digital|exports|works|lodge|residency|canteen|mess|juice|steels?|packaging|plastics|paints|cement|plywood|timber|sanitary|hardware|garage|sales|plus|shoppers|mall|bazar)\b/i;
   // Spotlight exclusion (docs/wraps.md §6.4): health, insurance, loans, gambling, dating and alcohol never reach a card.
   // ponytail: a starting list; tune it on real statements. Word edges keep "Hospitality", "Premium", "Better", "Republic" safe.
-  var SENSITIVE = /\bhospitals?\b|\bhosp(?!itality)|\bapollo\s*(?:h|ph|cl|di)|bajaj\s*fin|medplus|clinic|medic|pharm|chemist|diagnostic|pathlab|\blabs?\b|1mg|netmeds|dental|nursing|psych|therap|insurance|\blic\b|\bloans?\b|\bemi\b|financ|finserv|credit|kreditbee|moneyview|mpokket|lendingkart|dream11|my11circle|\bmpl\b|rummy|poker|casino|\bbet(?:ting|way|365)?\b|tinder|\bbumble\b|\bhinge\b|\bwines?\b|liquor|\bbeer|pub\b|\bbar\b|spirits/i;
+  // ponytail: brand and word lists (Q4). A business named like one of these ("Health Club Gym") is hidden too, never shown.
+  var SENSITIVE = new RegExp([
+    // health: hospitals, clinics, diagnostics, pharmacies, health platforms and chains
+    '\\bhospitals?\\b', '\\bhosp(?!itality)', 'clinic', 'medic', 'pharm', 'chemist', 'diagnos', 'pathlab', '\\bpath(?:o|\\s*lab|\\b)', '\\blabs?\\b',
+    'nursing', 'dental', 'psych', 'therap', '\\bhealth(?:care)?\\b', '(?:health|medi|eye|skin|ortho|heart|cancer|neuro|mother|baby|child)\\s*care\\b',
+    '\\bcare\\s*(?:health|hospitals?|clinic|insurance)', '\\bapollo\\s*(?:h|ph|cl|di|24)', 'fortis', '\\bmanipal\\b', '\\bmax\\s*(?:health|hosp|super)', 'medanta',
+    'narayana\\s*(?:health|hrudayalaya|hosp|multi)', '\\baster\\s*(?:dm|cmi|rv|medcity|hosp|clinic|pharm)', 'cloud\\s*nine', '\\bkims\\b', 'rainbow\\s*child',
+    'motherhood\\s*hosp', 'sankara\\s*nethra', 'aravind\\s*eye', '\\baiims\\b', 'practo', '1mg', 'netmeds', 'truemeds', 'medibuddy', 'medplus', '\\bmfine\\b',
+    'thyrocare', 'metropolis', 'redcliffe', 'healthians', '\\bagilus\\b',
+    // insurance
+    'insurance', '\\blic\\b', 'star\\s*health', '\\backo\\b', 'go\\s*digit|digit\\s*(?:general|insurance)', 'policy\\s*bazaar', 'hdfc\\s*ergo', 'icici\\s*lombard',
+    'niva\\s*bupa|max\\s*bupa', 'bajaj\\s*allianz', 'tata\\s*aig',
+    // loans, EMIs, buy-now-pay-later
+    '\\bloans?\\b', '\\bemi\\b', 'financ', 'finserv', 'bajaj\\s*fin', 'credit', 'kreditbee', 'money\\s*view', 'mpokket', 'lendingkart',
+    'navi\\s*(?:finserv|technolog|loan)', 'sliceit|\\bslice\\s*(?:card|pay)', 'lazy\\s*pay', '\\bsimpl\\b', '\\bfibe\\b|earlysalary', 'kissht', '\\bcashe\\b',
+    'home\\s*credit', 'paysense', '\\bdhani\\b', 'zestmoney',
+    // fantasy sports, betting, gambling
+    'dream11', 'my11circle', '\\bmpl\\b', 'winzo', '\\ba23\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b',
+    // dating
+    'tinder', '\\bbumble\\b', '\\bhinge\\b', '\\baisle\\b', 'truly\\s*madly', '\\bhappn\\b',
+    // alcohol ("Coffee Bar", "Juice Bar" are food)
+    '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b',
+  ].join('|'), 'i');
   var BRAND_NAMES = new Set(BRANDS.map((b) => b[1]));
-  var isPerson = (t) => !t.kind && !t.merchant && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
+  // ponytail: people's names don't come camelCased ("SonyLIV") or with a trade suffix ("Bikanerwala"); anything else
+  // without a business word, kind or merchant VPA still reads as a person.
+  var BIZ_SHAPE = /[a-z][A-Z]|\w(?:wala|vala|walla)\b/;
+  var isPerson = (t) => !t.kind && !t.merchant && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !BIZ_SHAPE.test(t.name) &&
+    !SENSITIVE.test(t.name) && !/\d/.test(t.name);
   var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name) || t.kind === 'rent'; // counts as spending, never named on a card
   var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
   var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
@@ -568,12 +604,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       year,
       count: n,
       total: sum(out),
-      topSpend: top && { name: biz.length ? top.name : firstName(top.name), amt: top.amt, count: top.count, kind: top.kind, person: !biz.length },
+      topSpend: top && { name: biz.length ? top.name : firstName(top.name), amt: top.amt, count: top.count, kind: top.kind, person: !biz.length, known: !!biz.length && BRAND_NAMES.has(top.name) },
       topPerson: friend && { name: firstName(friend.name), amt: friend.amt, count: friend.count },
       peakHour: timed.length ? hourly.indexOf(Math.max(...hourly)) : null,
       hourly,
       late: { amt: sum(late), count: late.length, food: sum(late.filter((t) => t.kind === 'food')), quick: sum(late.filter((t) => t.kind === 'quick')) },
-      biggest: big && { name: big.name, amount: big.amount, date: big.date },
+      biggest: big && { name: big.name, amount: big.amount, date: big.date, known: BRAND_NAMES.has(big.name) }, // known: from the brand map
       first: { hour: out[0].hour, min: out[0].hour === null ? null : out[0].date.getMinutes(), name: unnamed(out[0]) ? null : shown(out[0]) },
       weekday: out.reduce((w, t) => (w[t.date.getDay()]++, w), Array(7).fill(0)), // 0 = Sunday
       kinds: out.reduce((k, t) => (k[t.kind || (isPerson(t) ? 'person' : 'other')]++, k),

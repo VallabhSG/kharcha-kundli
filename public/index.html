@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-d6wM4ZfxX6P+oPeJghXkorAqL+sv3QvD1JUGEPQPIp4='; style-src 'sha256-LQpOA90NuZXIuyrVf/lvd1Z9O+t+JFMm/WxAwwR0+TI='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mFA/qCpRX2RVHoPA5SP+DAOVP/19jEO9XG+bAeZJXVE='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -123,7 +123,6 @@ footer p{margin:0 0 4px}
 /* card 9's 5 s timer starts only after its reveal; slot 11's segment is dotted while sealed */
 .revealing .progress .now i,.guessing .progress .now i{animation:none}
 .chip{position:absolute;top:28px;left:12px;min-height:36px;padding:0 14px;border-radius:999px;border:2px solid var(--doodh);background:rgb(15 27 54/.7);color:var(--doodh);font:800 14px/1 var(--fm);cursor:pointer}
-.chip[aria-pressed=true]{background:var(--doodh);color:var(--chai);--focus:var(--chai)}
 .guess{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);display:grid;gap:10px;padding:20px;border-radius:16px;background:var(--doodh);color:var(--chai);--focus:var(--chai);text-align:center;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .guess p{margin:0}
 .guess-q{font:800 20px/1.3 var(--fm)}
@@ -375,7 +374,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <button class="tap prev" type="button" data-act="prev" aria-label="Previous card"></button>
     <button class="tap next" type="button" data-act="next" aria-label="Next card"></button>
     <p class="hint ph" id="hint">Tap right for next, hold to pause</p>
-    <button class="chip" type="button" data-act="hidename" id="hide-name" aria-pressed="false" hidden>Hide name</button>
+    <button class="chip" type="button" data-act="hidename" id="hide-name" hidden>Hide name</button>
     <div class="guess" id="guess" hidden><p class="small">Quick guess first</p><p class="guess-q">How many UPI payments did you make this year?</p><div class="guess-opts" id="guess-opts"></div><button class="link" type="button" data-act="skipguess">Skip the guess</button></div>
   </div>
   <button class="icon-btn vclose dk" type="button" data-act="close" aria-label="Close cards"><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -539,7 +538,19 @@ const KIND_LABEL = {food: 'Your favourite kitchen', quick: 'Your 10-minute store
   sub: 'Your favourite app', bill: 'A monthly bill', travel: 'Your getaways'};
 const kindLabel = (kind, person) => person ? 'One of your people' : KIND_LABEL[kind] || 'A local favourite';
 const low = t => t[0].toLowerCase() + t.slice(1);
-const hideName = {}; // card number -> true while "Hide name" is on; page memory only // set by paint() before every draw; owner is the optional typed first name, memory only
+// Q5 (CLAUDE.md, 2026-12-09): a business is named only when the brand map knows it; people keep their first names.
+// Cards 3 and 8 let the person flip that default ("Show name" / "Hide name"), per card, in page memory only.
+const nameFlip = {};
+const nameShown = (n, s) => (n === 3 ? !!(s.topSpend.known || s.topSpend.person) : !!s.biggest.known) !== !!nameFlip[n];
+// Card 1's first payee: first.known / first.person once the parser sends them; until then a name counts only if it
+// matches a known topSpend or biggest, or the top person. Otherwise card 1 shows the time and date only.
+function firstName(s) {
+  const f = s.first || {}, n = f.name;
+  if (!n) return '';
+  const ok = 'known' in f || 'person' in f ? f.known || f.person
+    : [s.topSpend, s.biggest].some(x => x && x.known && x.name === n) || [s.topPerson, s.topSpend?.person && s.topSpend].some(x => x && x.name === n);
+  return ok ? nice(n) : '';
+} // set by paint() before every draw; owner is the optional typed first name, memory only
 const JHALAR = new Path2D('M0 0H1080V96' + Array.from({length: 18}, (_, i) => `A30 30 0 0 1 ${1020 - 60 * i} 96`).join('') + 'Z');
 // The top band: 18 motifs every 60px in the band colour, then the band rect over them. Everything stays above y 200.
 function motifBand(c, ground, color) {
@@ -608,7 +619,7 @@ function rangoli(c, x, y, R, s) {
 function firstLine(s) {
   const f = s.first || {}, d = s.firstDate;
   if (!d) return '';
-  const name = f.name ? nice(f.name) : '', at = dm(d), y = s.year, h = f.hour, jan = d.getMonth() === 0 ? d.getDate() : 99;
+  const name = firstName(s), at = dm(d), y = s.year, h = f.hour, jan = d.getMonth() === 0 ? d.getDate() : 99;
   const clock = h == null ? '' : `${h % 12 || 12}${f.min != null ? ':' + String(f.min).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
   if (jan > 7) return `This statement starts on ${at}, so your kundli does too.`;
   if (jan > 1) return name ? `You eased into ${y}. ${name} got paid on ${at}.` : `You eased into ${y}. First payment on ${at}.`;
@@ -830,7 +841,7 @@ const CARDS = [
   }},
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
     // travel, bill and a null-kind business take the chai conversion (copy.md); any other kind (rent, or one added later) gets none.
-    const t = s.topSpend, person = !!t.person, name = hideName[3] ? kindLabel(t.kind, person) : nice(t.name), mid = hideName[3] ? low(name) : name, kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
+    const t = s.topSpend, person = !!t.person, shown = nameShown(3, s), name = shown ? nice(t.name) : kindLabel(t.kind, person), mid = shown ? name : low(name), kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
     const [price, unit, basis, kicker] = CONV[kind] || [Infinity], units = person ? 0 : Math.floor(t.amt / price);
     const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' ? ['ride', 'rides'] : ['payment', 'payments'];
     const count = plural(t.count, ...word);
@@ -929,7 +940,7 @@ const CARDS = [
     return `${num(k.days)} days in a row with a UPI payment. ${kicker}${br >= 3 ? ` Your longest break from delivery apps lasted ${br} days.` : ''} ${hook}`.trim();
   }},
   {n: 8, slug: 'biggest', name: 'Biggest payment', when: s => s.biggest, draw(c, s) {
-    const b = s.biggest, name = hideName[8] ? kindLabel(b.kind) : nice(b.name);
+    const b = s.biggest, shown = nameShown(8, s), name = shown ? nice(b.name) : kindLabel(b.kind);
     const teeth = (y, d) => { let p = `M120 ${y}`; for (let x = 120; x <= 920; x += 40) p += `L${x + 20} ${y + d}L${x + 40} ${y}`; return new Path2D(p + 'Z'); };
     base(c, K.rani, K.genda, K.genda, K.doodh);
     lead(c, 'Your biggest payment was', K.doodh);
@@ -945,7 +956,7 @@ const CARDS = [
     c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 104, 0, 2 * Math.PI); c.stroke();
     c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 88, 0, 2 * Math.PI); c.stroke();
     c.fillStyle = K.rani; c.font = F.Y(72); c.textAlign = 'center'; c.fillText('Paid', 0, 24); c.restore();
-    return `Your biggest payment was ${inr(b.amount)}. To ${hideName[8] ? low(name) : name}${b.date ? ', on ' + dm(b.date) : ''}. Big moves only.`;
+    return `Your biggest payment was ${inr(b.amount)}. To ${shown ? name : low(name)}${b.date ? ', on ' + dm(b.date) : ''}. Big moves only.`;
   }},
   {n: 9, slug: 'persona', name: 'Personality', draw(c, s, t = Infinity) {
     // design.md D8 (final layout) with D7's reveal: each part eases in over its own window; t >= 2600 is the final frame.
@@ -1406,7 +1417,7 @@ function show(i) {
   placeToast();
   // the forecast hint: 1.5 s after card 10 first shows, while sealed, once per session
   if (card.n === 10 && !forecastUnlocked) setTimeout(() => { if (!forecastUnlocked && V.s) hint('Share or download any card to unlock your 2027 forecast.'); }, 1500);
-  $('#hide-name').hidden = card.n !== 3 && card.n !== 8; $('#hide-name').setAttribute('aria-pressed', !!hideName[card.n]);
+  $('#hide-name').hidden = card.n !== 3 && card.n !== 8; if (!$('#hide-name').hidden) $('#hide-name').textContent = nameShown(card.n, V.s) ? 'Hide name' : 'Show name';
   bars.replaceChildren(...V.cards.map((k, n) => {
     const seg = document.createElement('span');
     seg.className = (n < i ? 'done' : n === i ? 'now' : '') + (k === SLOT11 && !forecastUnlocked ? ' sealed' : '');
@@ -1641,7 +1652,7 @@ const ACTS = {
   replay: () => openViewer(V.s),
   shareall: shareAll,
   skipguess: () => answer('skip'),
-  hidename: () => { const n = V.cards[V.i].n; hideName[n] = !hideName[n]; setPaused(true); show(V.i); },
+  hidename: () => { const n = V.cards[V.i].n; nameFlip[n] = !nameFlip[n]; setPaused(true); show(V.i); },
   fcgo: () => { const list = [...cardsFor(V.s), SLOT11]; openViewer(V.s, forecastUnlocked ? list.length - 1 : list.findIndex(k => k.n === 10)); },
   restart: () => { dlg.close(); scrollTo(0, 0); },
 };
@@ -1671,7 +1682,7 @@ document.addEventListener('visibilitychange', () => dlg.classList.toggle('away',
 dlg.addEventListener('close', () => {
   stopAnim(); clearToasts();
   V.s = null; V.files = null; endGuess(); $('#hide-name').hidden = true;
-  for (const k in hideName) delete hideName[k]; V.owner = ''; V.cards = []; V.blob = null;
+  for (const k in nameFlip) delete nameFlip[k]; V.owner = ''; V.cards = []; V.blob = null;
   cv.width = back.width = 1080;
   $('#f1').focus();
 });
