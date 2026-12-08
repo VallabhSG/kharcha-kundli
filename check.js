@@ -647,6 +647,18 @@ test('app + bank upload: the same UTR counts once and keeps the app copy\'s time
   assert.deepStrictEqual([only.count, only.peakHour, only.first.hour, only.first.min, only.late.count], [2, null, null, null, 0]);
 });
 
+test('acronym brands map to their canonical spelling and are never read as people', () => {
+  const row = (who) => T('Sep 25, 2026', '06:33 PM', 'Paid to ' + who, 'DEBIT', '100');
+  const t = parseLines([T('Date', 'Time', 'Transaction Details', 'Transaction Type', 'Amount'), ...['IRCTC E TICKETING',
+    'BHARAT PETROLEUM CORPORATION', 'Hindustan Petroleum', 'INDIAN OIL CORPORATION', 'BANGALORE ELECTRICITY SUPPLY COMPANY',
+    'MSEDCL', 'BSES RAJDHANI POWER', 'SBI CARDS AND PAYMENT SERVICES', 'JIO MART', 'BOOKMYSHOW',
+    'ORAVEL STAYS PRIVATE LIMITED', 'KFC'].map(row)]);
+  assert.deepStrictEqual(t.map((x) => x.name), ['IRCTC', 'BPCL', 'HPCL', 'IOCL', 'BESCOM', 'MSEDCL', 'BSES', 'SBI Card',
+    'JioMart', 'BookMyShow', 'OYO', 'KFC']);
+  const st = buildStats(t);
+  assert.deepStrictEqual([st.people, st.topPerson, st.topSpend.person], [0, null, false]);
+});
+
 // ---------- buildStats ----------
 const tx = (when, amount, name, kind = null, dir = 'out') => {
   const [y, mo, d, h, mi] = when.split(/\D/).map(Number);

@@ -129,6 +129,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/zomato|eternal/i, 'Zomato', 'food'],
     [/zepto|kiranakart/i, 'Zepto', 'quick'],
     [/bigbasket|innovative\s*retail/i, 'BigBasket', 'quick'],
+    [/jio\s*mart/i, 'JioMart', 'quick'],
+    [/\bkfc\b/i, 'KFC', 'food'],
     [/domino|jubilant\s*food/i, "Domino's", 'food'],
     [/mcdonald|hardcastle/i, "McDonald's", 'food'],
     [/\bola\b|ani\s*technologies/i, 'Ola', 'ride'],
@@ -141,6 +143,15 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/irctc/i, 'IRCTC', 'travel'],
     [/makemytrip/i, 'MakeMyTrip', 'travel'],
     [/interglobe|\bindigo\b/i, 'IndiGo', 'travel'],
+    [/\boyo\b|oravel/i, 'OYO', 'travel'],
+    [/bookmyshow|bigtree\s*entertainment/i, 'BookMyShow', null],
+    [/\bbpcl\b|bharat\s*petroleum/i, 'BPCL', null],
+    [/\bhpcl\b|hindustan\s*petroleum/i, 'HPCL', null],
+    [/\biocl?\b|indian\s*oil/i, 'IOCL', null],
+    [/bescom|bangalore\s*electricity/i, 'BESCOM', 'bill'],
+    [/msedcl|maharashtra\s*state\s*electricity/i, 'MSEDCL', 'bill'],
+    [/\bbses\b/i, 'BSES', 'bill'],
+    [/sbi\s*card/i, 'SBI Card', 'bill'],
     [/netflix/i, 'Netflix', 'sub'],
     [/spotify/i, 'Spotify', 'sub'],
     [/hotstar|novi\s*digital/i, 'JioHotstar', 'sub'],
@@ -355,7 +366,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // Spotlight exclusion (docs/wraps.md §6.4): health, insurance, loans, gambling, dating and alcohol never reach a card.
   // ponytail: a starting list; tune it on real statements. Word edges keep "Hospitality", "Premium", "Better", "Republic" safe.
   var SENSITIVE = /\bhospitals?\b|clinic|medic|pharm|chemist|diagnostic|pathlab|\blabs?\b|1mg|netmeds|dental|nursing|psych|therap|insurance|\blic\b|\bloans?\b|\bemi\b|financ|finserv|credit|kreditbee|moneyview|mpokket|lendingkart|dream11|my11circle|\bmpl\b|rummy|poker|casino|\bbet(?:ting|way|365)?\b|tinder|\bbumble\b|\bhinge\b|\bwines?\b|liquor|\bbeer|pub\b|\bbar\b|spirits/i;
-  var isPerson = (t) => !t.kind && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
+  var BRAND_NAMES = new Set(BRANDS.map((b) => b[1]));
+  var isPerson = (t) => !t.kind && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
   var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name); // counts as spending, never named on a card
   var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
   var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
