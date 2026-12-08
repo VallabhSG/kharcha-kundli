@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ev3kvfpxCKzRMwxoiKoPNFbHrLXGEq7RZYRZDKes/0c='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fpC49knw8gOiFtPXv8cT42x10el0oo0A/E59kPWm93s='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -538,12 +538,12 @@ const KIND_LABEL = {food: 'Your favourite kitchen', quick: 'Your 10-minute store
   sub: 'Your favourite app', bill: 'A monthly bill', travel: 'Your getaways'};
 const kindLabel = (kind, person) => person ? 'One of your people' : KIND_LABEL[kind] || 'A local favourite';
 const low = t => t[0].toLowerCase() + t.slice(1);
-// Q5 (CLAUDE.md, 2026-12-09): a business is named only when the brand map knows it; people keep their first names.
-// Cards 3 and 8 let the person flip that default ("Show name" / "Hide name"), per card, in page memory only.
+// Q5 and Q7 (CLAUDE.md, 2026-12-09): a business is named only when the brand map knows it. On card 1 a person's first name
+// is opt-in too. Cards 1, 3 and 8 let the person flip that default ("Show name" / "Hide name"), per card, in page memory only.
 const nameFlip = {};
-const nameShown = (n, s) => (n === 3 ? !!(s.topSpend.known || s.topSpend.person) : !!s.biggest.known) !== !!nameFlip[n];
-// Card 1's first payee: a person's first name or a known brand; anything else (or a missing flag) shows the time and date only.
-const firstName = s => { const f = s.first || {}; return f.name && (f.person || f.known) ? nice(f.name) : ''; }; // set by paint() before every draw; owner is the optional typed first name, memory only
+const nameShown = (n, s) => (n === 1 ? !!s.first?.known : n === 3 ? !!(s.topSpend.known || s.topSpend.person) : !!s.biggest.known) !== !!nameFlip[n];
+// Card 1's first payee: a known brand, or a person's first name once they opt in; otherwise the time and date only.
+const firstName = s => { const f = s.first || {}; return f.name && (f.person || f.known) && nameShown(1, s) ? nice(f.name) : ''; }; // set by paint() before every draw; owner is the optional typed first name, memory only
 const JHALAR = new Path2D('M0 0H1080V96' + Array.from({length: 18}, (_, i) => `A30 30 0 0 1 ${1020 - 60 * i} 96`).join('') + 'Z');
 // The top band: 18 motifs every 60px in the band colour, then the band rect over them. Everything stays above y 200.
 function motifBand(c, ground, color) {
@@ -1410,7 +1410,7 @@ function show(i) {
   placeToast();
   // the forecast hint: 1.5 s after card 10 first shows, while sealed, once per session
   if (card.n === 10 && !forecastUnlocked) setTimeout(() => { if (!forecastUnlocked && V.s) hint('Share or download any card to unlock your 2027 forecast.'); }, 1500);
-  $('#hide-name').hidden = card.n !== 3 && card.n !== 8; if (!$('#hide-name').hidden) $('#hide-name').textContent = nameShown(card.n, V.s) ? 'Hide name' : 'Show name';
+  $('#hide-name').hidden = card.n !== 3 && card.n !== 8 && !(card.n === 1 && V.s.first?.name && V.s.first.person); if (!$('#hide-name').hidden) $('#hide-name').textContent = nameShown(card.n, V.s) ? 'Hide name' : 'Show name';
   bars.replaceChildren(...V.cards.map((k, n) => {
     const seg = document.createElement('span');
     seg.className = (n < i ? 'done' : n === i ? 'now' : '') + (k === SLOT11 && !forecastUnlocked ? ' sealed' : '');

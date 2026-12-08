@@ -441,6 +441,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     if (W >= 6 && new Set(rows.filter((r) => r.cut === W).map((r) => r.t.name)).size >= 3)
       rows.forEach((r) => {
         if (r.cut !== W) return;
+        r.t.cut = true; // a cut name might be anything: it counts, and can be topSpend (a kind label unless known), never biggest
         if (!/\s/.test(r.t.name)) r.t.merchant = true;
         // a sensitive word or brand cut mid-word ("THYROCAR", "SAI PHAR") is still sensitive
         var last = r.t.name.split(/\s+/).pop().toLowerCase();
@@ -499,7 +500,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     // alcohol ("Coffee Bar", "Juice Bar" are food)
     '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b', 'tavern', 'madhushala',
     // generic (Q5): "Superspeciality"/"Multispeciality" hospitals, fantasy apps named <word>11
-    'speciali', '[a-z]11\\b',
+    'speciali', '[a-z]11\\b', '(?:multi|super)[\\s-]*specia(?!ls?\\b)', // but "Super Special Biryani", "Specials Mart" are shops
   ].join('|'), 'i');
   // Food words beat the weak sensitive words (health, lab, wine, bar): "Health Juice Corner" and "Lab Coffee Roasters" are food,
   // "City Health Clinic" stays hidden because "clinic" remains. A VPA flag (bank rows) also counts.
@@ -613,7 +614,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var people = out.filter(isPerson), biz = out.filter((t) => !isPerson(t) && !unnamed(t));
     var top = byPayee(biz)[0] || byPayee(people)[0] || null; // no safe business: fall back to the top person
     var friend = byPayee(people).sort((a, b) => b.count - a.count || b.amt - a.amt)[0] || null;
-    var big = biz.reduce((b, t) => (!b || t.amount > b.amount ? t : b), null);
+    // a cut name might hide a sensitive bill, and biggest shows its amount and date even when unnamed
+    var big = biz.filter((t) => !t.cut).reduce((b, t) => (!b || t.amount > b.amount ? t : b), null);
     var hourly = Array(24).fill(0), timed = out.filter((t) => t.hour !== null);
     timed.forEach((t) => { hourly[t.hour] = r2(hourly[t.hour] + t.amount); });
     var late = out.filter(isLate), impulse = out.filter(isImpulse);

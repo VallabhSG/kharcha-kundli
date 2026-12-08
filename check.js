@@ -1080,13 +1080,13 @@ test('Q5: food words beat weak sensitive words; a sensitive word in the VPA hide
   assert.deepStrictEqual([b.topSpend.person, b.topSpend.name, b.biggest, b.people, b.first.name], [true, 'RAVI', null, 1, null]); // "ravi11" stays a person
 });
 
-test('Q5: a one-word name cut at the statement\'s own name width is a business (known: false), never a person\'s first name', () => {
+test('Q5/E1m: a one-word name cut at the statement\'s own name width is a business, never a person; cut names can be topSpend (shown as a kind label) but never biggest', () => {
   const row = (d, rrn, who, amt, bal) => [`${d} Apr 2026 ${d} Apr 2026 TO TRANSFER- ${amt} ${bal}`, `UPI/DR/${rrn}/${who}`, '/SBIN/x@oksbi/Pay-'];
   const t = parseLines([...row(3, '612345679311', 'RAMESH K', '40.00', '9,960.00'), ...row(4, '612345679312', 'SURESH P', '60.00', '9,900.00'),
     ...row(5, '612345679313', 'NARAYANA', '5,000.00', '4,900.00'), ...row(6, '612345679314', 'GOPAL RA', '20.00', '4,880.00'),
     ...row(7, '612345679315', 'NARAYANA', '700.00', '4,180.00'), ...row(8, '612345679316', 'RAMESH K', '40.00', '4,140.00')]);
   const st = buildStats(t);
-  assert.deepStrictEqual([st.people, st.topPerson.name, st.biggest.name, st.biggest.known], [3, 'RAMESH', 'NARAYANA', false]);
+  assert.deepStrictEqual([st.people, st.topPerson.name, st.biggest, st.topSpend.name, st.topSpend.known, st.total, st.count], [3, 'RAMESH', null, 'NARAYANA', false, 5860, 6]);
 });
 
 test('first.known and first.person: card 1 names only people and known brands', () => {
@@ -1103,7 +1103,7 @@ test('Q5: a cut sensitive word ("THYROCAR", "HOSPITA") is still sensitive; a cut
     ...row(5, '612345679323', 'THYROCAR', '5,000.00', '4,900.00'), ...row(6, '612345679324', 'GOPAL RA', '20.00', '4,880.00'),
     ...row(7, '612345679325', 'SAI HOSP', '3,000.00', '1,880.00'), ...row(8, '612345679326', 'MAHALAXM', '700.00', '1,180.00')]);
   const st = buildStats(t);
-  assert.deepStrictEqual([st.biggest.name, st.topSpend.name, st.people], ['MAHALAXM', 'MAHALAXM', 3]); // Thyrocare and the hospital stay hidden
+  assert.deepStrictEqual([st.biggest, st.topSpend.name, st.people, st.total], [null, 'MAHALAXM', 3, 8820]); // Thyrocare and the hospital stay hidden; cut MAHALAXM is never biggest
   // short cut-offs that merely start a sensitive word stay visible: PNB's 10-character "KOCHI METR", "APPLE MEDI"
   const row10 = (d, rrn, who, amt, bal) => `0${d}/04/2026 ${amt} DR ${bal} UPI/DR/${rrn}/${who}/YESB/x@ybl`;
   const p = buildStats(parseLines([row10(1, '612345679331', 'KOCHI METR', '900.00', '9100.00'), row10(2, '612345679332', 'APPLE MEDI', '500.00', '8600.00'),
@@ -1117,6 +1117,12 @@ test('Q5: "APOLLO P" (SBI cut of Apollo Pharmacy) is sensitive; "APOLLO T" (tyre
   const b = buildStats([tx('2026-01-01 10:00', 900, 'BAJAJ FI'), tx('2026-01-02 10:00', 800, 'NAVI FIN'), tx('2026-01-03 10:00', 70, 'BAJAJ AUTO'),
     tx('2026-01-04 10:00', 60, 'NAVI MUMBAI SWEETS'), tx('2026-01-05 10:00', 50, 'RAVI KUMAR')]);
   assert.deepStrictEqual([b.first.name, b.people], [null, 3]); // Bajaj Finance and Navi Finserv cut short stay hidden; Bajaj Auto, Navi Mumbai, Ravi visible
+});
+
+test('E1m: multi- and super-speciality hospitals are sensitive in any spelling or cut; "Super Special" shops are not', () => {
+  const hidden = (name) => buildStats([tx('2026-01-01 10:00', 5000, name), tx('2026-01-02 10:00', 300, 'Swiggy', 'food')]).first.name === null; // null only when unnamed
+  for (const n of ['Sunrise Multispecialty', 'Lotus Super-Specialty Centre', 'GLOBAL MULTI SPECIALIT', 'CITY MULTISPECIA', 'ASHA SUPERSPECIA']) assert.ok(hidden(n), n);
+  for (const n of ['Super Special Biryani', 'Super Specials Mart', 'Multi Special Tailors']) assert.ok(!hidden(n), n);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
