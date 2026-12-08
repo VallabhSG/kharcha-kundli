@@ -130,6 +130,10 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
 
     var own = cell === undefined, money = own ? s : cell, dir = null, amount = null;
     if ((m = TYPED.exec(money))) { dir = /^d/i.test(m[1]) ? 'out' : 'in'; amount = num(m[2]); money = money.replace(m[0], ' '); }
+    // PhonePe's 2026 INR layout prints no DEBIT/CREDIT word: "Debited from XX1234" / "Credited to XX1234" (cut below as
+    // tail) gives the direction, and a long payee pushes the amount onto the Transaction ID line.
+    var tail = own ? (TAIL.exec(money) || [''])[0] : '', inst = /\b(Debited\s*from|Credited\s*to)\b/i.exec(tail);
+    inst = inst && (/^d/i.test(inst[1]) ? 'out' : 'in');
     s = (own ? money : s).replace(TAIL, '');
     if (own) money = s;
     if (amount === null) {
@@ -137,23 +141,27 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS } = (function () {
       var all = [], pick;
       while ((m = MONEY.exec(money))) all.push(m);
       pick = all.filter((x) => x[1] || x[2]).pop() || all.pop();
-      if (!pick) return null;
-      amount = num(pick[3]);
-      if (pick[1]) dir = pick[1] === '-' ? 'out' : 'in';
-      if (own) s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length);
+      if (pick) {
+        amount = num(pick[3]);
+        if (pick[1]) dir = pick[1] === '-' ? 'out' : 'in';
+        if (own) s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length);
+      } else if (inst && (m = /\s(\d[\d,]{0,15}\.\d{2})(?![\d.])/.exec(tail))) amount = num(m[1]); // wrapped onto the ID line
+      else return null;
     }
 
+    // No verb is fine when the instrument line gives the direction: the text before the amount is then the payee.
     var v = VERB.exec(s);
-    if (!v || !amount) return null;
-    var verb = VERBS[v.slice(1).findIndex(Boolean)];
+    if ((!v && !inst) || !amount) return null;
+    var verb = v ? VERBS[v.slice(1).findIndex(Boolean)] : [null, inst];
     if (verb[1] === 'self') return null;
-    var name = s.slice(v.index + v[0].length).replace(/^[\s:-]+/, '').replace(/[^\w)*.]+$/, '').replace(/\s+/g, ' ').trim();
+    var name = s.slice(v ? v.index + v[0].length : 0).replace(/\s+/g, ' ').trim().replace(/\s*\b(?:INR|Rs)\.?$/i, '')
+      .replace(/^[\s:-]+/, '').replace(/[^\w)*.]+$/, '').trim();
     if (!masked(name)) name = name.replace(/\s*\d{6,}/g, '').trim(); // consumer numbers: "BESCOM 12345678901"
-    name = verb[3] || name || v[0];
+    name = verb[3] || name || (v ? v[0] : '');
     var kind = verb[2] || null, brand = BRANDS.find((b) => b[0].test(name));
     if (brand) { name = brand[1]; kind = brand[2]; }
     else if (!kind && FOODISH.test(name)) kind = 'food';
-    return { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || verb[1], name, kind, ref };
+    return { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || inst || verb[1], name, kind, ref };
   }
 
   // ---------- bank statements ----------

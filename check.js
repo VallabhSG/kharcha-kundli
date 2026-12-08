@@ -125,6 +125,46 @@ test('PhonePe PDF: blocks by date anchor, both label eras, wrapped/reordered row
   ]);
 });
 
+test('PhonePe PDF (2026, INR layout): no DEBIT/CREDIT word, direction from "Debited from"/"Credited to", amount may wrap onto the ID line', () => {
+  const lines = [
+    // 14x / 13x-out: payee then INR amount, no verb; out from the last line
+    'Apr 12, 2026 Ravi Kumar INR 349.50',
+    '10:15 AM Transaction ID : PTM1234567890123456789012Z',
+    'UTR No : 612345678980',
+    'Debited from XX1234',
+    // 13x-in: "Received from" with the amount wrapped onto the Transaction ID line
+    'Apr 13, 2026 Received from Asha de Souza INR',
+    '09:05 PM Transaction ID : T2604132105123456789012 12500.00',
+    'UTR No : 612345678981',
+    'Credited to XX1234',
+    // 2x: two words, small amount, incoming
+    'Apr 14, 2026 Scratchy Reward INR 5.00',
+    '11:00 AM Transaction ID : 26A1234567890123456789',
+    'UTR No : 612345678982',
+    'Credited to XX1234',
+    // 1x: long description, alphanumeric ID with the wrapped amount
+    'Apr 15, 2026 Paid to Nimbus Solutions Pv Ltd Bangalore Branch Store INR',
+    '07:45 PM Transaction ID : AXIS9ab12c3def4a56b7c8901de2f34abc5 18999.00',
+    'UTR No : 612345678983',
+    'Debited from XX1234',
+    // a page footer merged into the last row
+    'Apr 16, 2026 Meena Stores INR 9.99',
+    '08:00 AM Transaction ID : T2604160800123456789012',
+    'UTR No : 612345678984',
+    'Debited from XX1234',
+    'Page 12 of 120',
+    'This is a system generated statement. For any queries, contact us at https://support.example.com/statement.',
+    'Statement Generated From App Help Centre',
+  ];
+  assert.deepStrictEqual(parseLines(lines).map((t) => [...ymdh(t), t.amount, t.dir, t.name, t.ref]), [
+    [2026, 4, 12, 10, 15, 349.5, 'out', 'Ravi Kumar', '612345678980'],
+    [2026, 4, 13, 21, 5, 12500, 'in', 'Asha de Souza', '612345678981'],
+    [2026, 4, 14, 11, 0, 5, 'in', 'Scratchy Reward', '612345678982'],
+    [2026, 4, 15, 19, 45, 18999, 'out', 'Nimbus Solutions Pv Ltd Bangalore Branch Store', '612345678983'],
+    [2026, 4, 16, 8, 0, 9.99, 'out', 'Meena Stores', '612345678984'],
+  ]);
+});
+
 test('linesFromPdfItems: per-glyph items join without spaces; a real gap becomes one space', () => {
   const glyphs = [...'Paid'].map((c, i) => item(c, 150 + i * 5, 700)).concat(item('to', 175, 700));
   assert.deepStrictEqual(linesFromPdfItems(glyphs), ['Paid to']);
