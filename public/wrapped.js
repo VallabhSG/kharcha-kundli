@@ -97,19 +97,19 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var DATES = [
     [new RegExp('^' + MON + '\\s*(\\d{1,2}),\\s*(\\d{4})', 'i'), (m) => [m[3], mon(m[1]), m[2]]], // PhonePe: Sep 25, 2026
     // GPay 03 May, 2026; SBI 1 Mar 2026 or a wrapped "12 Aug"; Kotak 01-Jul-2025; Canara 05-Aug-25
-    [new RegExp('^(\\d{1,2})[\\s-]*' + MON + '(?:[\\s,-]*(\\d{4})\\b|-(\\d{2})\\b)?', 'i'), (m) => [m[3] || (m[4] && '20' + m[4]), mon(m[2]), m[1]]],
+    [new RegExp('^(?:\\d{1,4}\\s+)?(\\d{1,2})[\\s-]*' + MON + '(?:[\\s,-]*(\\d{4})\\b|-(\\d{2})\\b)?', 'i'), (m) => [m[3] || (m[4] && '20' + m[4]), mon(m[2]), m[1]]], // Kotak: "1 05 Apr 2026"
     // PhonePe older CSV 2025-01-05; PNB 2026/04/02; Bank of Baroda's second layout leads with a txn id: S12345678 2026-04-01
     [/^(?:[A-Z]?\d{6,}\s+)?(\d{4})[-/](\d{1,2})[-/](\d{1,2})/, (m) => [m[1], m[2] - 1, m[3]]],
     // DD/MM/YYYY (Paytm, Union), DD/MM/YY (HDFC), DD-MM-YYYY (Axis), DD.MM.YYYY (ICICI); a serial number may lead. Never US order.
-    [/^(?:\d{1,4}\s+)?(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/, (m) => [m[3].length === 2 ? '20' + m[3] : m[3], m[2] - 1, m[1]]],
+    [/^(?:\d{1,4}\s+|[A-Z]{1,2}\d{6,10}\s+)?(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/, (m) => [m[3].length === 2 ? '20' + m[3] : m[3], m[2] - 1, m[1]]],
   ];
   var TIME12 = /\b(\d{1,2}):?(\d{2})(?::\d{2})?\s*([ap])\.?m\b/i; // colon optional: PhonePe via pdf.js gives "0905 pm"
   var TIME24 = /\b(\d{1,2}):(\d{2})(?::\d{2})?\b/; // Paytm 13:48:35, older PhonePe 08:56
   // The ₹ glyph may extract as ₹, "â‚¹", a backtick, a private-use char or nothing: accept 1-3 junk chars or none.
-  var CUR = '(?:INR|Rs\\.?|[^\\w\\s,.:+-]{1,3})';
+  var CUR = '(?:INR|Rs\\.?|â‚¹|[^\\w\\s,.:+\\-\\p{L}\\p{M}]{1,3})';
   var NUM = '(\\d[\\d,]*(?:\\.\\d{1,2})?)';
-  var TYPED = new RegExp('\\b(DEBIT|CREDIT)\\b\\s*' + CUR + '?\\s*' + NUM, 'i'); // PhonePe Type + Amount cells
-  var MONEY = new RegExp('([+-])?\\s*(' + CUR + ')?\\s*' + NUM, 'g');
+  var TYPED = new RegExp('\\b(DEBIT|CREDIT)\\b\\s*' + CUR + '?\\s*' + NUM, 'iu'); // PhonePe Type + Amount cells
+  var MONEY = new RegExp('(?:(?<![\\w.,])([+-]))?\\s*(' + CUR + ')?\\s*' + NUM, 'gu');
   // Everything from the first ID or instrument label on is noise (GPay's received rows say "Paid to <your bank>" there).
   var TAIL = /\s(?:UPI\s*)?Transaction\s*ID\b.*|\sUTR\b.*|\sPaid\s*by\b.*|\sDebited\s*from\b.*|\sCredited\s*to\b.*/i;
   // ponytail: status keywords are a guess; no real fixture shows a failed row (formats.md §7).
@@ -118,11 +118,13 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var REF = /(?:UTR(?:\s*No)?|UPI\s*Transaction\s*ID|UPI\s*Ref(?:\s*No)?)\s*[.:]?\s*(\d{12})\b/i;
   // The user's own accounts, from instrument lines: "Paid by XXXX2090", "Debited from XX1234", "Paid by State Bank of India 9998".
   var OWN = /(?:paid\s*by|debited\s*from|credited\s*to)[^\t\d]{0,60}?(\d{4,})/gi; // bounded: no quadratic scan (QA L1)
-  var masked = (name) => !/[a-wyz]/i.test(name); // "XXXXXX1234", "******1234", "9876543210": nothing to show on a card
+  var masked = (name) => !/(?![Xx])\p{L}/u.test(name); // "XXXXXX1234", "******1234", "9876543210": nothing to show on a card
   // [verb, dir, kind, fixed name]. The first verb in the text wins. dir 'self' = transfer to own account, dropped.
   var VERBS = [
     [/self\s*transfer\s*to|transfer\s*to/, 'self'],
     [/mobile\s*recharged|paid\s*-\s*mobile\s*recharge|recharge\s*(?:of|for)/, 'out', 'bill', 'Mobile recharge'],
+    [/dth\s*recharged?/, 'out', 'bill', 'DTH recharge'],
+    [/fastag\s*recharged?/, 'out', 'bill', 'FASTag recharge'],
     [/bill\s*paid|bill\s*payment\s*for/, 'out', 'bill'],
     [/gold\s*purchased/, 'out', null, 'Digital gold'],
     [/gold\s*sold/, 'in', null, 'Digital gold'],
@@ -179,11 +181,42 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/hotstar|novi\s*digital/i, 'JioHotstar', 'sub'],
     [/airtel/i, 'Airtel', 'bill'],
     [/\bjio\b/i, 'Jio', 'bill'],
+    // common unbranded-looking merchants (E1j): chains, metros, utilities, gas
+    [/decathlon/i, 'Decathlon', 'shop'],
+    [/\bd\s*mart\b|avenue\s*supermarts?/i, 'DMart', 'shop'],
+    [/reliance\s*(?:smart|fresh|retail|trends|digital)/i, 'Reliance Retail', 'shop'],
+    [/chaayos/i, 'Chaayos', 'food'],
+    [/third\s*wave/i, 'Third Wave Coffee', 'food'],
+    [/cafe\s*coffee\s*day|\bccd\b/i, 'Cafe Coffee Day', 'food'],
+    [/haldiram/i, "Haldiram's", 'food'],
+    [/rebel\s*foods|behrouz|faasos/i, 'Rebel Foods', 'food'],
+    [/bmrcl|namma\s*metro|bangalore\s*metro/i, 'Namma Metro', 'ride'],
+    [/\bdmrc\b|delhi\s*metro/i, 'Delhi Metro', 'ride'],
+    [/mumbai\s*metro|\bmmopl\b/i, 'Mumbai Metro', 'ride'],
+    [/namma\s*yatri/i, 'Namma Yatri', 'ride'],
+    [/blusmart/i, 'BluSmart', 'ride'],
+    [/tata\s*power/i, 'Tata Power', 'bill'],
+    [/adani\s*electricity/i, 'Adani Electricity', 'bill'],
+    [/mahanagar\s*gas|\bmgl\b/i, 'Mahanagar Gas', 'bill'],
+    [/indraprastha\s*gas|\bigl\b/i, 'IGL', 'bill'],
+    [/bharat\s*gas/i, 'Bharat Gas', 'bill'],
+    [/\bindane\b/i, 'Indane', 'bill'],
+    [/redbus|ibibo/i, 'redBus', 'travel'],
+    [/youtube/i, 'YouTube', 'sub'],
+    [/google\s*play/i, 'Google Play', 'sub'],
+    [/apple\s*(?:media|services)|itunes/i, 'Apple', 'sub'],
   ];
   // ponytail: keyword guess for independent eateries; misses names without a food word.
   // Rent labels some apps print ("House Rent", "Rent Payment"): rent, keeping the payee's name.
   var RENTISH = /\b(?:house|room|pg|flat)\s*rent\b|\brent\s*payment\b/i;
-  var FOODISH = /restaurant|biryani|\bcafe\b|bakery|bakers|kitchen|dhaba|pizza|burger|sweets|\bfoods?\b/i;
+  var FOODISH = /restaurant|biryani|\bcafe\b|bakery|bakers|kitchen|dhaba|pizza|burger|sweets|\bfoods?\b|coffee|\bchai\b|\btea\s*stall|juice|bhavan|upahar|tiffin|canteen|\bmess\b|chaat/i;
+  // ponytail: keyword guesses for unbranded utilities, transit and shops; a "Power Gym" would read as a bill.
+  var BILLISH = /\b(?:gas|power|electricity|energy|broadband|fibernet|water\s*(?:board|supply)|cable\s*tv)\b/i;
+  var RIDEISH = /\bmetro\b|\brail\s*corp|\bcabs?\b|\btaxi\b|\bparking\b|\btoll\s*plaza/i;
+  var SHOPISH = /\bsupermarkets?\b|\bsupermarts?\b|\bhypermarket\b|\bsports\b|\bfootwear\b|\bfashions?\b|\bgarments\b|\bdepartmental\b/i;
+  var hint = (name) => (RENTISH.test(name) ? 'rent' : FOODISH.test(name) ? 'food' : BILLISH.test(name) ? 'bill' : RIDEISH.test(name) ? 'ride' : SHOPISH.test(name) ? 'shop' : null);
+  // Merchant VPAs: PhonePe QR (q…@ybl), Paytm QR, BharatPe, Razorpay, Google Pay for Business. They mark a business.
+  var MERCHANT_VPA = /^(?:q\d{6,}|paytmqr|paytm-\d|bharatpe|gpay-\d)|\.rzp@|@okbiz/i;
 
   var num = (s) => parseFloat(s.replace(/,/g, ''));
 
@@ -224,13 +257,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var verb = v ? VERBS[v.slice(1).findIndex(Boolean)] : [null, inst];
     if (verb[1] === 'self') return null;
     var name = s.slice(v ? v.index + v[0].length : 0).replace(/\s+/g, ' ').trim().replace(/\s*\b(?:INR|Rs)\.?$/i, '')
-      .replace(/^[\s:-]+/, '').replace(/[^\w)*.]+$/, '').trim();
+      .replace(/^[\s:-]+/, '').replace(/[^\p{L}\p{M}\p{N})*.]+$/u, '').trim();
     if (!masked(name)) name = name.replace(/\s*\d{6,}/g, '').trim(); // consumer numbers: "BESCOM 12345678901"
     name = verb[3] || name || (v ? v[0] : '');
     var kind = verb[2] || null, brand = BRANDS.find((b) => b[0].test(name));
     if (brand) { name = brand[1]; kind = brand[2]; }
-    else if (!kind && RENTISH.test(name)) kind = 'rent';
-    else if (!kind && FOODISH.test(name)) kind = 'food';
+    else if (!kind) kind = hint(name);
     return { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || inst || verb[1], name, kind, ref };
   }
 
@@ -242,7 +274,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var MONEY2 = /\b(\d[\d,]{0,15}\.\d{1,2})(?![\d.])(?:\s*\(?(Dr|Cr)\b\)?\.?)?/gi; // bounded (QA L1)
   var NARR = /\bUPI(AR|AB|OUT|IN)?([/-])(.*)/i; // Union UPIAR/UPIAB, Federal UPIOUT/UPIIN, HDFC UPI-
   // A narration line minus the other columns: dates, times, amounts, Ref-column numbers, SBI's wrapped years.
-  var clean = (l) => l.replace(DATEISH, ' ').replace(MONEY2, ' ').replace(/\b\d{13,}\b/g, ' ').replace(/^\s*(?:\d{4}\s+)+/, '').trim();
+  var clean = (l) => l.replace(DATEISH, ' ').replace(MONEY2, ' ').replace(/\b\d{13,}\b|\bUPI-\d{12}(?![\d/-])/g, ' ').replace(/^\s*(?:\d{4}\s+)+/, '').trim();
 
   // One date-led block of a bank PDF -> { t: Txn|null (UPI rows only), amount, balance, dir, date, voided: ref|null }, or null.
   function bankRow(lines) {
@@ -265,7 +297,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     });
     // ponytail: SBI (TO/BY TRANSFER-) wraps the narration mid-word at a fixed width, so a line that ends inside a /field
     // joins the next without a space; other banks wrap at spaces.
-    var toby = /\b(TO|BY)\s*TRANSFER\b/i.exec(text), narr = lines.map(clean).reduce((n, p) => n + (toby && /\/[^/]*[^/\s-]$/.test(n) ? '' : ' ') + p);
+    // Joining wrapped narration lines: no space where a fixed-width wrap cut a field: inside SBI's /fields, digit to digit
+    // (an rrn), or inside a VPA (HDFC). Elsewhere the bank wrapped at a space.
+    // ponytail: a name cut mid-word at a letter (HDFC "BALA" / "JI") still gets a space.
+    var toby = /\b(TO|BY)\s*TRANSFER\b/i.exec(text), glue = (n, p) => (toby && /\/[^/]*[^/\s-]$/.test(n)) ||
+      (/\d$/.test(n) && /^\d/.test(p)) || /^@/.test(p) || (/@[^\s/-]*$/.test(n) && !NARR_LED.test(p)) ? '' : ' ';
+    var narr = lines.map(clean).reduce((n, p) => n + glue(n, p) + p);
     var u = NARR.exec(narr);
     if (!amt || (!u && !bal)) return null;
     var row = { amount: num(amt[1]), balance: bal ? num(bal[1]) : null, date: new Date(+d[0], d[1], +d[2]), t: null, voided: null };
@@ -281,17 +318,30 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     // (Bank of Baroda, older ICICI); else the first field (HDFC, Kotak, ICICI 2025 H2+). Never a VPA or an account fragment.
     var name = c >= 0 ? f[Math.max(r, c) + 1] : r === 0 ? '' : f[0];
     if (!name || /@|\d/.test(name) || /^[a-z0-9._-]+$/.test(name) || /^(NA|UPI)$/i.test(name)) name = '';
-    var vpa = f.find((x) => x.includes('@')) || '', kind = null, brand = BRANDS.find((b) => b[0].test(name || vpa));
+    // The brand comes from the name, else from the start of the VPA (banks cut names short; "rahul.ola@" isn't Ola).
+    var vpa = (f.find((x) => x.includes('@')) || '').replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
+    var brand = BRANDS.find((b) => b[0].test(name)) || (vpa && BRANDS.find((b) => { var m = b[0].exec(local); return m && m.index === 0; }));
     if (brand) { name = brand[1]; kind = brand[2]; }
-    else if (RENTISH.test(name)) kind = 'rent';
-    else if (FOODISH.test(name)) kind = 'food';
+    else kind = hint(name);
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
+    if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa)) row.t.merchant = true; // a business even when its name looks like a person's
     return row;
   }
 
   var NARR_LED = /^\s*UPI[A-Z]*[/-]/;
+  // Opening/closing balance lines are never rows; the opening one seeds the balance chain (the first row's direction).
+  var BAL_LINE = /\b(?:opening|closing)\s*balance\b|\bb\/f\b|brought\s*forward|carried\s*forward/i;
+  // Page footers that land inside a row (PhonePe PDFs): never part of it.
+  var FOOTER = /^\s*page\s*\d+\s*(?:of\s*\d+)?\s*$|\b(?:system|computer)\s*generated\s*statement/i;
   // H2: the account holder, from a header line before the first row: "Account Name : Mr. X" (SBI) or "MR X" (HDFC).
-  var HOLDER = [/^\s*(?:account\s*(?:holder\s*)?name|customer\s*name|name)\s*:\s*(.+)$/i, /^\s*((?:MR|MRS|MS|MISS|DR)\.?\s+[A-Z][A-Z .]+)$/];
+  var HOLDER = [
+    /^\s*(?:account\s*(?:holder\s*)?name|customer\s*name)\s*[:-]*\s*(.+)$/i, // SBI, Kotak, PNB, BOB; Canara has no colon
+    /^\s*name\s*:-?\s*(.+)$/i, // "Name :", Axis "Name :-", Union
+    /^\s*account\s*(?:number|no)\.?\s*\S+\s*\(\s*INR\s*\)\s*-\s*(.+)$/i, // ICICI "Account Number … (INR) - NAME"
+    /^\s*((?:MR|MRS|MS|MISS|DR)\.?\s+[A-Z][A-Z .]+)$/, // HDFC "MR NAME"
+  ];
+  // The name ends where the next header label, a colon, a slash or a digit starts ("Name : X Customer/CIF : 123").
+  var holderName = (s) => s.split(/\s+(?=(?:customer|account|branch|cust|cif|ifsc|address|period|statement|date|mobile|email|phone)\b)|[:/|]|\d/i)[0];
   var tokens = (n) => n.toUpperCase().replace(/^(MR|MRS|MS|MISS|DR|SHRI|SMT)\.?\s+/, '').split(/[^A-Z]+/).filter(Boolean);
   // A payee is the holder when it is the whole name, or 2+ of its words are the holder's; its last word may be cut short
   // (SBI keeps about 8 characters).
@@ -312,7 +362,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var out = [], own = new Set(), voided = new Set(), rows = [], head = null, block = null, carried = [];
     // Layout vote: a UPI line between a continuation and a row line says "narration above"; one right after a row line
     // and followed by a continuation says "below" (PNB, SBI). Ties stay below.
-    var isRow = lines.map((l) => anchor(l.trim())), vote = 0;
+    var isRow = lines.map((l) => !BAL_LINE.test(l) && anchor(l.trim())), vote = 0, openBal = null;
     lines.forEach((l, i) => { if (i && NARR_LED.test(l)) vote += (!isRow[i - 1] && !!isRow[i + 1]) - (isRow[i - 1] && i + 1 < lines.length && !isRow[i + 1]); });
     var above = vote > 0;
     var flush = () => {
@@ -325,7 +375,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var holder = null;
     lines.forEach((line) => {
       for (var o of line.matchAll(OWN)) own.add(o[1].slice(-4));
-      if (!block && !head && !holder) HOLDER.some((re) => { var m = re.exec(line); return m && tokens(m[1]).length && (holder = tokens(m[1])); });
+      if (!block && !head && !holder) HOLDER.some((re) => { var m = re.exec(line); return m && tokens(holderName(m[1])).length && (holder = tokens(holderName(m[1]))); });
+      if (line.indexOf('\t') < 0 && BAL_LINE.test(line)) {
+        var ob = /opening|b\/f|brought/i.test(line) && [...line.matchAll(MONEY2)].pop();
+        if (ob && openBal === null) openBal = num(ob[1]);
+        return;
+      }
       if (line.indexOf('\t') >= 0) { // CSV/XLSX row, cells joined by \t: map columns by header name
         var cells = line.split('\t').map((c) => c.replace(/^"|"$/g, '').trim());
         if (cells.some((c) => /^date$/i.test(c)) && cells.some((c) => /^amount$/i.test(c))) return void (head = cells.map((c) => c.toLowerCase()));
@@ -357,7 +412,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
         }
         flush(); block = [line.trim()].concat(carry); carried = [];
       }
-      else if (block && !PROSE.test(line)) block.push(line);
+      else if (block && !PROSE.test(line) && !FOOTER.test(line)) block.push(line);
       else if (above && NARR_LED.test(line)) carried.push(line); // top half of the first row
     });
     flush();
@@ -367,8 +422,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var steps = rows.reduce((n, r, i) => n + (i ? Math.sign(rows[i - 1].date - r.date) : 0), 0);
     var newest = steps > 0, near = (x, y) => Math.abs(x - y) < 0.005;
     rows.forEach((r, i) => {
-      var p = rows[newest ? i + 1 : i - 1];
-      if (!r.dir && p && p.balance !== null && r.balance !== null) r.dir = near(p.balance - r.amount, r.balance) ? 'out' : near(p.balance + r.amount, r.balance) ? 'in' : null;
+      var p = rows[newest ? i + 1 : i - 1], pb = p ? p.balance : openBal;
+      if (!r.dir && pb !== null && r.balance !== null) r.dir = near(pb - r.amount, r.balance) ? 'out' : near(pb + r.amount, r.balance) ? 'in' : null;
       if (r.t) r.t.dir = r.dir || 'out';
     });
     // A bank credit that reuses a debit's rrn and amount is the automatic reversal of a failed payment: both go.
@@ -388,12 +443,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
 
   // ---------- stats ----------
   // ponytail: keyword list; a shop named like a person ("RAMESH") counts as a person, which is the chaiwala effect anyway.
-  var BIZ = /\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|enterprises?|traders?|trading|stores?|shop|mart|services?|solutions?|technologies|tech|retail|restaurant|hotel|medicals?|pharmacy|pharma|chemists?|clinic|hospitals?|properties|agency|agencies|industries|centre|center|station|petroleum|fuels?|motors|bank|india|online|payments?|kirana|general|electricals?|electronics|textiles?|jewell?ers|salon|studio|labs?|ventures|associates|society|school|college|academy|gold)\b/i;
+  var BIZ = /\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|enterprises?|traders?|trading|stores?|shop|mart|services?|solutions?|technologies|tech|retail|restaurant|hotel|medicals?|pharmacy|pharma|chemists?|clinic|hospitals?|properties|agency|agencies|industries|centre|center|station|petroleum|fuels?|motors|bank|india|online|payments?|kirana|general|electricals?|electronics|textiles?|jewell?ers|salon|studio|labs?|ventures|associates|society|school|college|academy|gold|sports|power|gas|supermarts?|supermarket|wholesale|metro|coffee|stall|smart|premium|cabs|travels|tours|transport|logistics|distributors|provisions|emporium|bazaar|opticals|garments|fashions?|footwear|telecom|communications|cable|broadband|systems|infotech|media|digital|exports|works|lodge|residency|canteen|mess|juice)\b/i;
   // Spotlight exclusion (docs/wraps.md §6.4): health, insurance, loans, gambling, dating and alcohol never reach a card.
   // ponytail: a starting list; tune it on real statements. Word edges keep "Hospitality", "Premium", "Better", "Republic" safe.
-  var SENSITIVE = /\bhospitals?\b|clinic|medic|pharm|chemist|diagnostic|pathlab|\blabs?\b|1mg|netmeds|dental|nursing|psych|therap|insurance|\blic\b|\bloans?\b|\bemi\b|financ|finserv|credit|kreditbee|moneyview|mpokket|lendingkart|dream11|my11circle|\bmpl\b|rummy|poker|casino|\bbet(?:ting|way|365)?\b|tinder|\bbumble\b|\bhinge\b|\bwines?\b|liquor|\bbeer|pub\b|\bbar\b|spirits/i;
+  var SENSITIVE = /\bhospitals?\b|\bhosp(?!itality)|\bapollo\s*(?:h|ph|cl|di)|bajaj\s*fin|medplus|clinic|medic|pharm|chemist|diagnostic|pathlab|\blabs?\b|1mg|netmeds|dental|nursing|psych|therap|insurance|\blic\b|\bloans?\b|\bemi\b|financ|finserv|credit|kreditbee|moneyview|mpokket|lendingkart|dream11|my11circle|\bmpl\b|rummy|poker|casino|\bbet(?:ting|way|365)?\b|tinder|\bbumble\b|\bhinge\b|\bwines?\b|liquor|\bbeer|pub\b|\bbar\b|spirits/i;
   var BRAND_NAMES = new Set(BRANDS.map((b) => b[1]));
-  var isPerson = (t) => !t.kind && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
+  var isPerson = (t) => !t.kind && !t.merchant && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !SENSITIVE.test(t.name) && !/\d/.test(t.name);
   var unnamed = (t) => masked(t.name) || SENSITIVE.test(t.name) || t.kind === 'rent'; // counts as spending, never named on a card
   var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
   var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
@@ -426,9 +481,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // ponytail: ticket. Chhutta means the typical (median) payment is under ₹150, about a snack or an auto ride.
   var CHHUTTA_BELOW = 150;
 
-  // Rent (E1h): the same payee in 3+ months, at ₹3,000+, within ±15% of that payee's typical large payment.
-  // ponytail: any large fixed monthly payment (school fees, a salary) reads as rent too, and like rent is never spotlighted.
-  var RENT_MIN = 3000, RENT_SPREAD = 0.15, RENT_MONTHS = 3;
+  // Rent (E1h, tightened in E1j): the same payee in 3+ months at ₹3,000+, within ±15% of that payee's typical large
+  // payment, about once a month (at most one month with two), in at least 3/4 of the months that payee was paid at all.
+  // Never a sensitive payee, and never one whose name says EMI, SIP, salary, tuition and the like.
+  // ponytail: a fixed monthly payment with a plain name (a maid's pay to "SUNITA") still reads as rent; never spotlighted.
+  var RENT_MIN = 3000, RENT_SPREAD = 0.15, RENT_MONTHS = 3, RENT_SHARE = 0.75;
+  var NOT_RENT = /\b(?:emi|sip|salary|salaries|wages|tuition|school|college|academy|coaching|classes|mutual\s*fund|premium|insurance|loan)\b/i;
   // ponytail: the food keyword guess holds only for payees whose median payment is under ₹1,500 (a meal, not a PG).
   var FOOD_MEDIAN_MAX = 1500;
   var median = (a) => { a = a.slice().sort((x, y) => x - y); var m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
@@ -438,10 +496,11 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var groups = {}, rent = new Set(), recurring = new Set();
     out.forEach((t) => { var k = t.name.toUpperCase().replace(/\s+/g, ' ').trim(); if (k) (groups[k] = groups[k] || []).push(t); });
     Object.values(groups).forEach((g) => {
-      if (BRAND_NAMES.has(g[0].name) && g[0].kind && g[0].kind !== 'rent') return;
+      if ((BRAND_NAMES.has(g[0].name) && g[0].kind && g[0].kind !== 'rent') || SENSITIVE.test(g[0].name) || NOT_RENT.test(g[0].name)) return;
       var big = g.filter((t) => t.amount >= RENT_MIN), m = big.length ? median(big.map((t) => t.amount)) : 0;
-      var near = big.filter((t) => Math.abs(t.amount - m) <= RENT_SPREAD * m);
-      if (new Set(near.map((t) => t.date.getFullYear() * 12 + t.date.getMonth())).size >= RENT_MONTHS) { near.forEach((t) => rent.add(t)); recurring.add(g); }
+      var near = big.filter((t) => Math.abs(t.amount - m) <= RENT_SPREAD * m), ym = (t) => t.date.getFullYear() * 12 + t.date.getMonth();
+      var months = new Set(near.map(ym)).size, paid = new Set(g.map(ym)).size;
+      if (months >= RENT_MONTHS && near.length <= months + 1 && months >= RENT_SHARE * paid) { near.forEach((t) => rent.add(t)); recurring.add(g); }
     });
     return out.map((t) => {
       var g = groups[t.name.toUpperCase().replace(/\s+/g, ' ').trim()], kind = t.kind;

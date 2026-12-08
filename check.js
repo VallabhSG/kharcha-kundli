@@ -933,5 +933,103 @@ test('trends: the last 3 complete months against the 3 before; guards, rent and 
   assert.deepStrictEqual(buildStats(list.filter((t) => t.date.getMonth() >= 7)).trends, []);
 });
 
+// ---------- Q3 hardening (E1j) ----------
+test('Q3: OPENING BALANCE seeds the balance chain (first row direction) and never becomes a row', () => {
+  assert.deepStrictEqual(bank([
+    'Axis Bank', 'Tran Date Chq No Particulars Debit Credit Balance Init.',
+    '01-02-2026 OPENING BALANCE 373433.50',
+    '01-02-2026 UPI/P2A/297958553328/RAJU PAN/UPI/UTIB 96690.00 470123.50 3693',
+    '04-02-2026 UPI/P2A/900521239492/NEW INDIA/UPI/UTIB 2946.48 467177.02 3693',
+  ]).map((t) => [t[4], t[5]]), [[96690, 'in'], [2946.48, 'out']]);
+  assert.deepStrictEqual(bank([ // ICICI, narration above the row line: the opening balance is not a payment
+    'DETAILED STATEMENT', '04-11-2025 OPENING BALANCE 166135.50',
+    'UPI/MOHIT JAIN/merchant@paytm/Sent using/', '1 04.11.2025 1,52,933.00 13,202.50', 'State Bank/603538370502/IBL198626869abc/',
+    '2 04.11.2025 1,712.00 14,914.50', 'NEFT-HDFCN300070212-SALARY',
+  ]).map((t) => [t[4], t[5], t[6], t[8]]), [[152933, 'out', 'MOHIT JAIN', '603538370502']]);
+});
+
+test('Q3: HDFC fixed-width wraps that split the VPA or the rrn are joined back without a space', () => {
+  assert.deepStrictEqual(bank([
+    'HDFC BANK Ltd. Statement of account', '03-09-2025 OPENING BALANCE 153338.50',
+    '03/09/25 UPI-NEW INDIA-kirana@o', 'ksbi-ICIC0001234-68031', '2288889-NA 0006803420803434 03/09/25 2,810.00 1,56,148.50',
+    '06/09/25 UPI-HARPREET-q12345678', '@ybl-ICIC0001234-87053', '1518111-NA 0008705585200429 06/09/25 1,494.17 1,54,654.33',
+  ]).map((t) => [t[4], t[5], t[6], t[8]]), [[2810, 'in', 'NEW INDIA', '680312288889'], [1494.17, 'out', 'HARPREET', '870531518111']]);
+});
+
+test('Q3: non-Latin and accented payee names survive', () => {
+  const txns = parseLines([PHONEPE_HEAD, ...['श्री गणेश', 'Cafe Zoë', 'Ramesh गुप्ता'].map((n, i) =>
+    T(`Sep 2${i}, 2026`, '06:33 PM', 'Paid to ' + n, 'T1', 'U', 'DEBIT', 'Paid by XXXX1234', '100'))]);
+  assert.deepStrictEqual(txns.map((t) => t.name), ['श्री गणेश', 'Cafe Zoë', 'Ramesh गुप्ता']);
+  assert.strictEqual(buildStats(txns).people, 2);
+});
+
+test('Q3: PhonePe PDF: a page footer inside a row is dropped; "A-1" in a name is not a sign; DTH recharges count', () => {
+  assert.deepStrictEqual(parseLines(['Oct 24, 2026 Payment to Ravi Kumar 71,889.05', 'Page 1 of 10',
+    'This is a system generated statement. For any queries, contact us.', '06:33 pm Transaction ID T2610241833xxxx', 'UTR No. 612345678990',
+  ]).map((t) => [t.amount, t.name, t.ref]), [[71889.05, 'Ravi Kumar', '612345678990']]);
+  assert.deepStrictEqual(parseLines(['May 24, 2026 Paid to A-1 Tailors 22,812.38 11:58 PM Transaction ID T2605242358970242 UTR No. 612665437075 Paid by XXXX9641'])
+    .map((t) => [t.amount, t.dir, t.name]), [[22812.38, 'out', 'A-1 Tailors']]);
+  assert.deepStrictEqual(parseLines([PHONEPE_HEAD, T('Sep 25, 2026', '06:33 PM', 'DTH recharged 1234567890', 'T1', 'U', 'DEBIT', 'Paid by XXXX1234', '399')])
+    .map((t) => [t.name, t.kind]), [['DTH recharge', 'bill']]);
+});
+
+test('Q3: more holder headers drop self-transfers: ICICI "(INR) - NAME", "Name :- NAME", "Customer Name NAME", a label after the name', () => {
+  const run = (head) => bank([head, '01-02-2026 OPENING BALANCE 10000.00',
+    '02-02-2026 UPI/DR/612345678995/TEST HOLDER/SBIN/x@oksbi/Payment 500.00 9500.00',
+    '03-02-2026 UPI/DR/612345678996/RAVI KUMAR/SBIN/r@oksbi/Payment 100.00 9400.00']).map((t) => t[6]);
+  for (const head of ['Account Number XXXXXXXX1234 (INR) - TEST HOLDER', 'Name :- TEST HOLDER', 'Customer Name TEST HOLDER',
+    'Name : TEST HOLDER Customer/CIF No : 123456789']) assert.deepStrictEqual(run(head), ['RAVI KUMAR'], head);
+});
+
+test('Q3: Kotak real layout: a serial before "dd Mon yyyy", the UPI-<ref> column, a name wrapped onto the next line', () => {
+  assert.deepStrictEqual(bank([
+    '- - Opening Balance - - - 1,000.00',
+    '1 05 Apr 2026 UPI/RAMESH UPI-509012345678 99.00 901.00', 'KUMAR/612345679001/Payment note',
+    '2 06 Apr 2026 UPI/SHARMA STORES/612345679002/NA UPI-509012345679 450.00 451.00',
+  ]).map((t) => [t[1], t[2], t[4], t[5], t[6], t[8]]), [[4, 5, 99, 'out', 'RAMESH KUMAR', '612345679001'], [4, 6, 450, 'out', 'SHARMA STORES', '612345679002']]);
+});
+
+test('Q3: Union real layout: a letter-led txn id before dd/mm/yyyy, the bank and VPA on the next line', () => {
+  assert.deepStrictEqual(bank([
+    'DETAILS OF STATEMENT', 'Name : TEST HOLDER Customer/CIF ID : 123456789', 'Tran Id Tran Date Remarks Amount (Rs.) Balance (Rs.)',
+    'A12345678 05/04/2026 UPIAR/612345679010/DR/Ramesh Kumar 250.00 (Dr) 9750.00', '/SBIN/9876543210@ybl',
+    'A12345679 06/04/2026 UPIAB/612345679011/CR/Priya S 1000.00 (Cr) 10750.00', '/HDFC/priya@okhdfc',
+    'A12345680 07/04/2026 UPIAR/612345679012/DR/TEST HOLDER 2000.00 (Dr) 8750.00', '/HDFC/test@okhdfc',
+  ]).map((t) => [t[2], t[4], t[5], t[6], t[8]]), [[5, 250, 'out', 'Ramesh Kumar', '612345679010'], [6, 1000, 'in', 'Priya S', '612345679011']]);
+});
+
+test('Q3 rent precision: one payment a month, most of the payee\'s months; never suppliers, varying family transfers, EMIs, salaries or tuition', () => {
+  const mo = (m, d = 3) => `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} 10:00`;
+  const landlord = times(12, (i) => tx(mo(i + 1), 18000 + (i % 3 - 1) * 500, 'SURESH REDDY'));
+  const supplier = times(36, (i) => tx(mo(Math.floor(i / 3) + 1, 3 + (i % 3) * 9), 7000 + (i % 2) * 400, 'GUPTA WHOLESALE')); // 3 a month
+  const family = [...times(4, (i) => tx(mo(i + 1, 10), 4000, 'ANJALI NAIR')), ...times(8, (i) => tx(mo(i + 5, 10), 800 + i * 900, 'ANJALI NAIR'))]; // similar only 4 of 12 months
+  const emi = times(6, (i) => tx(mo(i + 1, 5), 12500, 'BAJAJ FIN EMI'));
+  const tuition = times(6, (i) => tx(mo(i + 1, 7), 6000, 'BRIGHT TUITION CLASSES'));
+  const salary = times(6, (i) => tx(mo(i + 1, 1), 9000, 'MAID SALARY SUNITA'));
+  const st = buildStats([...landlord, ...supplier, ...family, ...emi, ...tuition, ...salary]);
+  assert.strictEqual(st.kinds.rent, 12); // only the landlord
+});
+
+test('Q3 merchants: business words, category hints, a brand from the VPA, P2M and merchant-QR VPAs are businesses, not people', () => {
+  const row = (who) => T('Sep 25, 2026', '06:33 PM', 'Paid to ' + who, 'T1', 'U', 'DEBIT', 'Paid by XXXX1234', '500');
+  const got = parseLines([PHONEPE_HEAD, ...['Kaveri Sports', 'Tata Power', 'Bharat Gas', 'Mahalaxmi Wholesale', 'Namma Metro Rail', 'Raju Tea Stall', 'Ravi Kumar']
+    .map(row)]);
+  const st = buildStats(got);
+  assert.deepStrictEqual([st.people, st.kinds.bill, st.kinds.ride, st.kinds.food], [1, 2, 1, 1]); // only Ravi Kumar is a person
+  // banks: a truncated name gets its brand from the VPA's start; "rahul.ola@ybl" is still a person
+  assert.deepStrictEqual(bank([
+    '01/04/2026 500.00 DR 9500.00 UPI/DR/612345679101/DECATHLO/YESB/decathlon@icici',
+    '02/04/2026 300.00 DR 9200.00 UPI/DR/612345679102/RAHUL SHAR/YESB/rahul.ola@ybl',
+  ]).map((t) => [t[6], t[7]]), [['Decathlon', 'shop'], ['RAHUL SHAR', null]]);
+  // Axis P2M and a PhonePe merchant QR mark a business even with a person-like name
+  const axis = parseLines(['02-04-2026 UPI/P2M/612345679103/SURESH KUMAR/Payment/UTIB 120.00 9880.00 3693',
+    '03-04-2026 UPI/P2A/612345679104/SURESH KUMAR/Payment/UTIB 80.00 9800.00 3693']);
+  const hdfc = parseLines(['04/04/26 UPI-MEENA DEVI-q123456789@ybl-YESB0000001-612345679105-PAYMENT 0006123456791050 04/04/26 60.00 9,740.00']);
+  const sa = buildStats([...axis, ...hdfc]);
+  assert.deepStrictEqual([sa.people, sa.topPerson.count, sa.topSpend.person], [1, 1, false]); // the P2A row is the only person
+  // sensitive names cut short by the bank stay off cards
+  assert.strictEqual(buildStats([tx('2026-01-01 10:00', 900, 'APOLLO HOS'), tx('2026-01-02 10:00', 700, 'BAJAJ FIN')]).topSpend, null);
+});
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
