@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fpC49knw8gOiFtPXv8cT42x10el0oo0A/E59kPWm93s='; style-src 'sha256-UEcNtwOUUgh6QyjwZPy7MjNMjE7f27EOslwf+sAoIPA='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BczrUY887xpxmgtqZB4rYDlknpnrSaJfUhVvgSvxK1w='; style-src 'sha256-Dz1BzMyhYqzqeHb0BSvyHUJJVBJeeccfef44Bd0JOWY='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -161,6 +161,9 @@ dialog>.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);wid
 .end-l{display:contents}
 .fig{order:1;font:400 48px/52px var(--fy);color:var(--haldi);margin:4px 0 8px;white-space:nowrap}
 .line{order:2;font:500 18px/28px var(--fm);margin:0 0 24px}
+.nudge{flex-wrap:wrap;margin-bottom:12px}
+.nudge p{flex:1;min-width:14em;font:800 16px/1.3 var(--fm)}
+.nudge .btn{margin-top:0}
 .fc-row{order:3;display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;background:rgb(255 245 225/.08);margin:0 0 24px}
 .fc-row canvas{display:block;width:72px;height:128px;border-radius:6px;flex:none}
 .fc-row p{margin:0}
@@ -345,11 +348,11 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
 
 <div class="two">
 <section class="sec" id="find"><h2>How do I get my statement?</h2>
-  <p>Pick the longest period the app offers, ideally all of 2026.</p>
-  <details open><summary>PhonePe</summary><p>History → Download Statement → pick months → Proceed</p><p>If the PDF is locked, the password is usually your 10-digit mobile number.</p></details>
-  <details><summary>Google Pay</summary><p>See transaction history → ⋮ → Get statement → Continue</p><p>The PDF usually has no password.</p></details>
-  <details><summary>Paytm</summary><p>Balance &amp; History → Download UPI Statement → choose Excel</p><p>The Excel file has no password.</p></details>
-  <details><summary>Your bank</summary><p>SBI, HDFC, ICICI, Axis, Kotak, Bank of Baroda, PNB, Canara, Union Bank</p><p>Net banking or your bank’s app → Account statement → pick the dates → download as PDF</p><p>HDFC and ICICI: pick PDF, not Excel. Their Excel files use an old format we can’t open.</p><p>If the PDF is locked, the password rule is in your bank’s email. HDFC uses your Customer ID.</p><p>We’ll never ask for your net banking login, PIN or OTP. You only add the downloaded file.</p><p class="small">Bank statements usually leave out payment times, so 1 or 2 cards (peak hour, after 10 PM) may sit this one out.</p></details>
+  <p>Pick the full year: 1 Jan to today. A shorter statement gives a shorter kundli.</p>
+  <details open><summary>PhonePe</summary><p>History → Download Statement → pick every month from January → Proceed</p><p>If the PDF is locked, the password is usually your 10-digit mobile number.</p></details>
+  <details><summary>Google Pay</summary><p>See transaction history → ⋮ → Get statement → pick the longest period → Continue</p><p>If it offers only part of the year, download the rest too and add both files.</p><p>The PDF usually has no password.</p></details>
+  <details><summary>Paytm</summary><p>Balance &amp; History → Download UPI Statement → 1 Jan to today → choose Excel</p><p>The Excel file has no password.</p></details>
+  <details><summary>Your bank</summary><p>SBI, HDFC, ICICI, Axis, Kotak, Bank of Baroda, PNB, Canara, Union Bank</p><p>Net banking or your bank’s app → Account statement → 1 Jan to today → download as PDF</p><p>HDFC and ICICI: pick PDF, not Excel. Their Excel files use an old format we can’t open.</p><p>If the PDF is locked, the password rule is in your bank’s email. HDFC uses your Customer ID.</p><p>We’ll never ask for your net banking login, PIN or OTP. You only add the downloaded file.</p><p class="small">Bank statements usually leave out payment times, so 1 or 2 cards (peak hour, after 10 PM) may sit this one out.</p></details>
   <p>If the PDF asks for a password, we’ll ask you for it. It stays on your phone too.</p>
 </section>
 <section class="sec" id="privacy"><h2>How the privacy works</h2>
@@ -378,7 +381,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <button class="tap next" type="button" data-act="next" aria-label="Next card"></button>
     <p class="hint ph" id="hint">Tap right for next, hold to pause</p>
     <button class="chip" type="button" data-act="hidename" id="hide-name" hidden>Hide name</button>
-    <div class="guess" id="guess" hidden><p class="small">Quick guess first</p><p class="guess-q">How many UPI payments did you make this year?</p><div class="guess-opts" id="guess-opts"></div><button class="link" type="button" data-act="skipguess">Skip the guess</button></div>
+    <div class="guess" id="guess" hidden><p class="small">Quick guess first</p><p class="guess-q" id="guess-q"></p><div class="guess-opts" id="guess-opts"></div><button class="link" type="button" data-act="skipguess">Skip the guess</button></div>
   </div>
   <button class="icon-btn vclose dk" type="button" data-act="close" aria-label="Close cards"><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button class="navb prev dk" type="button" data-act="prev" id="prev-dk" aria-label="Previous card"><svg class="i" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -407,6 +410,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <div class="end-l">
       <p class="fig" id="end-fig" tabindex="-1"></p>
       <p class="line" id="end-line"></p>
+      <div class="fc-row nudge" id="nudge-row" hidden><p id="nudge-text"></p><label class="btn secondary" for="f5">Add another statement</label><input id="f5" class="vh" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div>
       <div class="fc-row" id="fc-row"><canvas id="fc-mini" width="192" height="342" aria-hidden="true"></canvas><div><p class="fc-t" id="fc-t"></p><p class="small" id="fc-q"></p><p class="small" id="fc-s"></p><button class="btn secondary" type="button" data-act="fcgo" id="fc-btn"></button></div></div>
       <div class="end-acts">
         <div class="row"><button class="btn secondary dk" type="button" data-act="all"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8l4 4 4-4M4 16h16M6 20h12"/></svg><span class="all-label" aria-live="polite">Download all cards</span></button><button class="btn secondary" type="button" data-act="replay"><span class="ph">Share my cards</span><span class="dk">Watch again</span></button><button class="btn secondary ph" type="button" data-act="shareall" id="share-all" hidden>Share all cards</button></div>
@@ -457,6 +461,15 @@ const num = n => new Intl.NumberFormat('en-IN').format(n);
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 const hr = (h, sp = '\u00a0') => `${h % 12 || 12}${sp}${h < 12 ? 'AM' : 'PM'}`; // Yatra One's no-break space is narrow, so its big numbers pass ' '
 const between = h => { const a = hr(h), b = hr((h + 1) % 24); return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} and ${b}`; };
+// copy.md "G11 part-year": a deck is part-year when firstDate..lastDate touches fewer than 10 calendar months.
+// spanOf(s) replaces the year wherever a line would claim the whole year; short is for lines the owner's name shares.
+const monthsOf = s => s.firstDate && s.lastDate ? (s.lastDate.getFullYear() - s.firstDate.getFullYear()) * 12 + s.lastDate.getMonth() - s.firstDate.getMonth() + 1 : 12;
+const partYear = s => monthsOf(s) < 10;
+function spanOf(s, short) {
+  if (!partYear(s)) return String(s.year);
+  const a = s.firstDate, b = s.lastDate, y = b.getFullYear();
+  return monthsOf(s) > 1 ? `${MON[a.getMonth()]}–${MON[b.getMonth()]} ${y}` : `${short ? MON[b.getMonth()] : b.toLocaleString('en-GB', {month: 'long'})} ${y}`;
+}
 const dm = d => `${d.getDate()}\u00a0${MON[d.getMonth()]}`;
 const day = d => `${WD[d.getDay()]}, ${dm(d)} ${d.getFullYear()}`;
 const range = (a, b, sep = ' – ') => `${dm(a)}${a.getFullYear() === b.getFullYear() ? '' : ' ' + a.getFullYear()}${sep}${dm(b)} ${b.getFullYear()}`;
@@ -619,7 +632,7 @@ function firstLine(s) {
   const clock = h == null ? '' : `${h % 12 || 12}${f.min != null ? ':' + String(f.min).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`;
   if (jan > 7) return `This statement starts on ${at}, so your kundli does too.`;
   if (jan > 1) return name ? `You eased into ${y}. ${name} got paid on ${at}.` : `You eased into ${y}. First payment on ${at}.`;
-  if (h == null) return name ? `It all started with ${name}, on ${at}.` : `Your first payment of ${y} went out on ${at}.`;
+  if (h == null) return name ? `It all started with ${name}, on ${at}.` : partYear(s) ? `This statement’s first payment went out on ${at}.` : `Your first payment of ${y} went out on ${at}.`;
   if (h === 0) return name ? `${y} was minutes old. ${name} got paid at ${clock}.` : `${y} was minutes old. First payment at ${clock}.`;
   if (h >= 4 && h <= 8) return name ? `Up early. ${name} got paid at ${clock}, ${at}.` : `Up early. First payment at ${clock}, ${at}.`;
   if (h >= 9 && h <= 16) return name ? `${name} got your first payment at ${clock}, ${at}.` : `Your first payment went out at ${clock}, ${at}.`;
@@ -780,9 +793,9 @@ function compactGlyph(c, s) {
 const CARDS = [
   {n: 1, slug: 'intro', name: 'Intro', draw(c, s) {
     const night = typeOf(s).clock === 'night', ink = night ? K.doodh : K.neel;
-    const head = owner ? `${owner}’s ${s.year} kharcha kundli is ready` : `Your ${s.year} kharcha kundli is ready`;
+    const head = owner ? `${owner}’s ${spanOf(s, true)} kharcha kundli is ready` : `Your ${spanOf(s)} kharcha kundli is ready`;
     base(c, K.neel, K.haldi, K.haldi, K.doodh);
-    text(c, head, {x: 540, y: 312, f: F.M8, size: 63, min: owner ? 54 : 48, color: K.haldi, align: 'center'});
+    text(c, head, {x: 540, y: 312, y2: 254, f: F.M8, size: 63, min: owner ? 54 : 48, lines: 2, wmax: 54, wmin: 44, step: 58, balance: true, color: K.haldi, align: 'center'}); // 2 lines for a long name or a part-year period
     // The arch: haldi to genda for a day type, a starry raat sky for a night type.
     if (night) { c.fillStyle = K.raat; c.fill(new Path2D(ARCH)); c.fillStyle = K.haldi; for (const [x, y] of STARS) dot(c, x, y, 6); }
     else { const g = c.createLinearGradient(0, 392, 0, 1330); g.addColorStop(0, K.haldi); g.addColorStop(1, K.genda); c.fillStyle = g; c.fill(new Path2D(ARCH)); }
@@ -793,7 +806,7 @@ const CARDS = [
     const period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate) : '';
     if (period) text(c, period, {x: 540, y: 1250, f: F.M5, size: 42, color: ink, align: 'center'});
     // copy.md's rangoli line C fits one line under the arch; the bank fallback keeps its first sentence for the same reason.
-    const line = hasHours(s) ? 'Every petal is an hour of your year.' : 'Drawn from your own days and payments.';
+    const line = partYear(s) ? 'Your spending rangoli: 24 hours, 7 days, all yours.' : hasHours(s) ? 'Every petal is an hour of your year.' : 'Drawn from your own days and payments.';
     text(c, line, {x: 540, y: 1398, f: F.M5, size: 42, color: K.doodh, align: 'center'});
     const kicker = firstLine(s);
     if (kicker) text(c, kicker, {x: 540, y: 1478, f: F.M8, size: 54, lines: 2, step: 66, balance: true, color: K.doodh, align: 'center'});
@@ -808,7 +821,7 @@ const CARDS = [
     if (react) text(c, view, {x: 96, y: 312, y2: 256, f: F.M8, size: 54, min: 48, lines: 2, wmax: 50, wmin: 40, k: 1.15, color: K.chai});
     else lead(c, 'You made', K.chai);
     text(c, view === '?' ? '?' : num(s.count), {x: 96, y: 596, f: F.Y, size: 288, min: 144, color: K.chai});
-    text(c, `UPI payments in ${s.year}`, {x: 96, y: 716, f: F.M8, size: 63, min: 48, color: K.chai});
+    text(c, `UPI payments in ${spanOf(s)}`, {x: 96, y: 716, f: F.M8, size: 63, min: 48, color: K.chai});
     text(c, 'and spent', {x: 96, y: 880, f: F.M8, size: 63, color: K.chai});
     text(c, inr(s.total), {x: 96, y: 1040, f: F.Y, size: 144, min: 96, color: K.chai});
     const perDay = s.firstDate && s.lastDate ? `That’s ${inr(s.total / days(s))} a day.` : '';
@@ -833,7 +846,7 @@ const CARDS = [
       hook = HOOK.books[books - 1]; left = 600 - 24 * (books - 1);
     }
     text(c, hook, {x: 96, y: 1300, f: F.M5, size: 54, lines: 4, step: 66, balance: true, width: left - 126, color: K.chai});
-    return `${num(s.count)} UPI payments in ${s.year}. ${inr(s.total)} in all. ${perDay} ${hook}`;
+    return `${num(s.count)} UPI payments in ${spanOf(s)}. ${inr(s.total)} in all. ${perDay} ${hook}`;
   }},
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
     // travel, bill and a null-kind business take the chai conversion (copy.md); any other kind (rent, or one added later) gets none.
@@ -865,7 +878,7 @@ const CARDS = [
     base(c, K.mor, K.haldi, K.haldi, K.doodh);
     lead(c, 'Your most loyal relationship', K.doodh);
     text(c, name, {x: 96, y: 540, f: F.Y, size: 216, min: 108, color: K.haldi});
-    text(c, `${plural(p.count, 'payment', 'payments')} this year`, {x: 96, y: 650, f: F.M8, size: 54, min: 42, color: K.doodh});
+    text(c, `${plural(p.count, 'payment', 'payments')} ${partYear(s) ? 'in ' + spanOf(s) : 'this year'}`, {x: 96, y: 650, f: F.M8, size: 54, min: 42, color: K.doodh});
     c.fillStyle = K.haldi;
     for (let i = 0; i < dots; i++) dot(c, 130 + 63 * (i % 14), 740 + 63 * Math.floor(i / 14), 20);
     text(c, per === 1 ? 'Each dot is one payment' : `Each dot is ${per} payments`, {x: 96, y: 1490, f: F.M5, size: 42, color: K.doodh});
@@ -979,7 +992,7 @@ const CARDS = [
     // copy.md's reveal lines, in the traits slot every 480 ms, until the traits fade in over them (on screen only)
     const pt = P(1900, 300), pn = P(2050, 400), pl = P(2300, 300);
     if (t < 2200) {
-      const lines = ['Drawing your kundli…', hasHours(s) ? 'Reading 24 hours of payments…' : 'Reading a year of payments…', 'Counting your chai stops…', 'Checking your night sky…', 'Placing your planets…'];
+      const lines = ['Drawing your kundli…', hasHours(s) ? 'Reading 24 hours of payments…' : 'Reading your payments…', 'Counting your chai stops…', 'Checking your night sky…', 'Placing your planets…'];
       c.globalAlpha = 1 - pt; text(c, lines[Math.min(4, Math.floor(Math.max(0, t) / 480))], {x: 540, y: 966, f: F.M5, size: 42, color: K.chai, align: 'center'});
     }
     c.globalAlpha = pt;
@@ -1003,10 +1016,10 @@ const CARDS = [
   {n: 10, slug: 'kundli', name: 'Kundli summary grid', draw(c, s) {
     // The year as one South Indian chart (design.md D8). No ₹ and no person's name, by construction; the owner name is the user's own.
     const pname = typeName(s), period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate, ' to ') : '', accent = theme[0];
-    const head = owner ? `${owner}’s ${s.year} Kharcha Kundli` : `Your ${s.year} Kharcha Kundli`;
+    const head = owner ? `${owner}’s ${spanOf(s, true)} Kharcha Kundli` : `Your ${spanOf(s)} Kharcha Kundli`;
     const G = 420, R = 220, r1 = G + R, r2 = G + 2 * R, r3 = G + 3 * R, G1 = G + 4 * R;
     base(c, K.haldi, K.sindoor, K.sindoor, K.chai);
-    text(c, head, {x: 540, y: 312, f: F.M8, size: 63, min: owner ? 54 : 48, color: K.chai, align: 'center'});
+    text(c, head, {x: 540, y: 312, y2: 254, f: F.M8, size: 63, min: owner ? 54 : 48, lines: 2, wmax: 54, wmin: 44, step: 58, balance: true, color: K.chai, align: 'center'}); // 2 lines for a long name or a part-year period
     if (period) text(c, period, {x: 540, y: 372, f: F.M5, size: 42, color: K.chai, align: 'center'});
     c.fillStyle = K.doodh; c.fillRect(318, r1, 444, 2 * R);
     // the lit house follows type.circle: people lights "People paid", brands lights "#1 place"
@@ -1060,7 +1073,7 @@ const TREND_LINES = {
   sub: ['Neptune adds a new app to your home screen.', 'Neptune clears the clutter. One subscription says bye.', 'Your subscriptions renew on time, as the stars intended.'],
   bill: ['Saturn brings more bills, and you’ll pay them all on time.', 'Saturn eases up. Fewer bills land on your doorstep.', 'Bills arrive like clockwork, and so do you.'],
   people: ['The Moon fills your circle. More friends, more splits.', 'The Moon quiets your group chats. Fewer splits ahead.', 'Your circle stays the same, and so does your chai order.'],
-  chhutta: ['Your chhutta star rises. More small payments ahead.', 'Your chhutta star rests. Fewer coins change hands.', 'The chai stall can count on you, same as this year.'],
+  chhutta: ['Your chhutta star rises. More small payments ahead.', 'Your chhutta star rests. Fewer coins change hands.', 'The chai stall can count on you, same as ever.'],
   late: ['A bright Moon ahead. Late-night cravings grow stronger.', 'The Moon sets earlier. More sleep, fewer midnight orders.', 'The Moon keeps its schedule, and so do your midnight snacks.'],
   weekend: ['Weekends rise in your chart. Saturdays get busier.', 'Your weekends turn calm. More naps, fewer payments.', 'Weekends stay just as lively in 2027.'],
 };
@@ -1116,8 +1129,8 @@ const FORECAST = {n: 11, slug: 'forecast-2027', name: '2027 Kharcha Forecast', d
   const g = theme[0], lines = forecastPick(s).full, n = lines.length, top0 = 450 + (4 - n) * 120;
   base(c, g, K.haldi, K.haldi, K.doodh);
   lead(c, 'Your 2027 Kharcha Forecast', K.doodh);
-  const sub = s.trends && s.trends.length ? `Read from your ${s.year} trends, on your phone.` : `Read from your ${s.year} kundli, on your phone.`;
-  text(c, sub, {x: 96, y: 384, f: F.M5, size: 42, color: K.doodh});
+  const sub = s.trends && s.trends.length ? `Read from your ${spanOf(s)} trends, on your phone.` : `Read from your ${spanOf(s)} kundli, on your phone.`;
+  text(c, sub, {x: 96, y: 384, f: F.M5, size: 42, min: 34, color: K.doodh});
   c.globalAlpha = 0.5; c.strokeStyle = K.doodh; c.lineWidth = 3; c.setLineDash([4, 14]);
   c.beginPath(); c.moveTo(176, top0 + 110); c.lineTo(176, top0 + 110 + 240 * (n - 1)); c.stroke();
   c.globalAlpha = 1; c.setLineDash([]);
@@ -1307,13 +1320,14 @@ function unsupported(kind) {
   $('#bad-small').hidden = kind === 'xls' || kind === 'noreader';
   setState('unsupported');
 }
-async function readFiles(files) {
+let loaded = []; // the payments behind the open deck, page memory only, so "Add another statement" can merge
+async function readFiles(files, add) {
   cancelJob();
   if (!files.length) return;
   const my = job = {};
   setState('loading'); progress(0, 0);
   try {
-    let all = [];
+    let all = add ? loaded : [];
     for (const f of files) {
       progress(0, 0);
       const b = new Uint8Array(await f.arrayBuffer()), type = sniff(b, f);
@@ -1329,8 +1343,9 @@ async function readFiles(files) {
       $('#empty-read').textContent = all.length ? `We read ${plural(all.length, 'transaction', 'transactions')}${dates.length ? ' from ' + range(dates[0], dates[dates.length - 1]) : ''}. ` : '';
       return setState('empty');
     }
+    loaded = all;
     await fontsReady;
-    askOwner(s);
+    if (add) { setState('pick', false); openViewer(s, 0, add.who); } else askOwner(s);
   } catch (e) {
     if (my.cancelled) return;
     job = null;
@@ -1350,6 +1365,8 @@ function askOwner(s) {
   };
   $('#owner-skip').onclick = () => done('');
 }
+// "Add another statement" (part-year nudge): close the deck, read the new files with the loaded ones, reopen with the same name.
+$('#f5').addEventListener('change', e => { const files = [...e.target.files], who = V.owner; e.target.value = ''; if (!files.length) return; dlg.close(); readFiles(files, {who}); });
 panel.addEventListener('change', e => { if (e.target.type === 'file') { readFiles([...e.target.files]); e.target.value = ''; } });
 $('[data-act=cancel]').onclick = () => { cancelJob(); setState('pick'); };
 $('#pw-show').onclick = e => {
@@ -1489,7 +1506,8 @@ const REACT = {right: ['Spot on. You know your own thumb well.', 'Correct. Your 
 function guess(card) {
   const {real, opts} = guessOptions(V.s.count), box = $('#guess-opts');
   paint(cv, card, V.s, V.owner, '?');
-  const label = `Card ${V.i + 1} of ${V.cards.length}. Quick guess first. How many UPI payments did you make this year?`;
+  const ask = `How many UPI payments did you make ${partYear(V.s) ? 'in ' + spanOf(V.s) : 'this year'}?`; $('#guess-q').textContent = ask;
+  const label = `Card ${V.i + 1} of ${V.cards.length}. Quick guess first. ${ask}`;
   cv.setAttribute('aria-label', label); $('#card-live').textContent = label;
   box.replaceChildren(...opts.map(v => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.textContent = `About ${num(v)}`;
@@ -1557,9 +1575,9 @@ function placeToast() { const el = $('#toast'); if (!end.hidden) dlg.append(el);
 desk.addEventListener('change', placeToast);
 // copy.md "Share caption": shares send the image only (iOS drops images sent with text, WebKit 251500), so the caption
 // goes to the clipboard in the same tap. If the clipboard refuses, a button offers it again; failing that, the toast shows it.
-const caption = (card, s) => card.n === 10 ? `My ${s.year} kundli, with a rangoli nobody else has. Draw yours: kharchakundli.in #KharchaKundli`
+const caption = (card, s) => card.n === 10 ? `My ${spanOf(s)} kundli, with a rangoli nobody else has. Draw yours: kharchakundli.in #KharchaKundli`
   : card === SLOT11 && forecastUnlocked ? 'My 2027 Kharcha Forecast is in. Get yours: kharchakundli.in #KharchaKundli'
-  : `My ${s.year} Kharcha Kundli is here. What’s yours? kharchakundli.in #KharchaKundli`;
+  : `My ${spanOf(s)} Kharcha Kundli is here. What’s yours? kharchakundli.in #KharchaKundli`;
 function copyCaption(text) {
   const copied = () => toast(3, 'Caption copied, paste it in your post.');
   const again = () => toast(3, 'Your post caption is ready.', 'Copy caption', () => navigator.clipboard.writeText(text).then(copied, () => toast(3, text)));
@@ -1569,7 +1587,9 @@ function showEnd() {
   const s = V.s, fig = $('#end-fig'), wasIn = story.contains(document.activeElement);
   fig.textContent = inr(s.impulse);
   const weekly = s.firstDate && s.lastDate && s.impulseCount ? ` That’s ${plural(s.impulseCount, 'order', 'orders')}, about ${inr(+(s.impulse / Math.max(1, days(s) / 7)).toPrecision(2))} a week.` : '';
-  $('#end-line').textContent = `on food and 10-minute deliveries in ${s.year}.${weekly}`;
+  $('#end-line').textContent = `on food and 10-minute deliveries in ${spanOf(s)}.${weekly}`;
+  const n = monthsOf(s); $('#nudge-row').hidden = !partYear(s);
+  $('#nudge-text').textContent = n > 1 ? `This covers ${n} months. Add the full year for the real picture.` : `This is ${spanOf(s)} only. Add the full year for the real picture.`;
   story.hidden = true; end.hidden = false; dlg.scrollTop = 0;
   stopAnim(); fcRow(); prepareAll(); placeToast();
   fig.style.fontSize = '';
