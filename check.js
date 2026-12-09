@@ -1125,5 +1125,14 @@ test('E1m: multi- and super-speciality hospitals are sensitive in any spelling o
   for (const n of ['Super Special Biryani', 'Super Specials Mart', 'Multi Special Tailors']) assert.ok(!hidden(n), n);
 });
 
+test('E1n: one RentMyStay payment is rent from the brand map: counted, never topSpend or biggest', () => {
+  const row = (d, rrn, who, vpa, amt, bal) => `0${d}/04/2026 ${amt} DR ${bal} UPI/DR/${rrn}/${who}/YESB/${vpa}`;
+  const t = parseLines([row(1, '612345679341', 'RENT MY STAY', 'rentmystay@icici', '18000.00', '32000.00'),
+    row(2, '612345679342', 'KRISHNA STORES', 'krishnastores@ybl', '500.00', '31500.00'), row(3, '612345679343', 'SWIGGY', 'swiggy@icici', '300.00', '31200.00')]);
+  assert.deepStrictEqual([t[0].name, t[0].kind], ['RentMyStay', 'rent']);
+  const st = buildStats(t);
+  assert.deepStrictEqual([st.kinds.rent, st.total, st.topSpend.name, st.biggest.name], [1, 18800, 'KRISHNA STORES', 'KRISHNA STORES']);
+});
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

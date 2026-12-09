@@ -146,6 +146,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/stanza\s*living|dtwelve/i, 'Stanza Living', 'rent'],
     [/\bcolive\b/i, 'Colive', 'rent'],
     [/\bsettl\b/i, 'Settl', 'rent'],
+    [/rent\s*my\s*stay/i, 'RentMyStay', 'rent'],
     [/\bhousr\b/i, 'Housr', 'rent'],
     [/instamart/i, 'Swiggy Instamart', 'quick'],
     [/swiggy|bundl/i, 'Swiggy', 'food'],
