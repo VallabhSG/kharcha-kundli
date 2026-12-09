@@ -24,7 +24,7 @@ test('SAMPLE_STATS passes every "Shows when" gate of the 10 cards', () => {
   assert.ok(s.biggest && s.biggest.amount > 0 && s.biggest.date instanceof Date); // 8 biggest, a business
   assert.ok(/^(day|night)-(steady|bursty)-(people|brands)-(chhutta|bada)$/.test(s.type.code)); // 9 personality
   assert.ok(s.people > 0);                                             // 10 summary grid line
-  assert.deepStrictEqual([s.topSpend.known, s.biggest.known, SAMPLE_STATS_ALT.topSpend.known, SAMPLE_STATS_ALT.biggest.known], [true, false, true, true]);
+  assert.deepStrictEqual([s.topSpend.known, s.biggest.known, SAMPLE_STATS_ALT.topSpend.known, SAMPLE_STATS_ALT.biggest.known], [true, true, true, true]); // Croma is a brand since E1o
   // D5: weekday and kinds both add up to the payment count; first.min goes with firstDate
   assert.strictEqual(s.weekday.reduce((a, b) => a + b), s.count);
   assert.strictEqual(Object.values(s.kinds).reduce((a, b) => a + b), s.count);
@@ -667,9 +667,17 @@ test('acronym brands map to their canonical spelling and are never read as peopl
 });
 
 // ---------- buildStats ----------
+// Txn.brand as the parser would set it: the name is a brand's display name and its own pattern matches it ("Swiggy", not "Titan")
+const brandCache = {};
+const branded = (name) => brandCache[name] ?? (brandCache[name] = (() => {
+  const t = parseLines([PHONEPE_HEAD, T('Sep 25, 2026', '06:33 PM', `Paid to ${name}`, 'T1', 'U', 'DEBIT', 'Paid by XXXX1234', '1')])[0];
+  return !!t && !!t.brand && t.name === name;
+})());
 const tx = (when, amount, name, kind = null, dir = 'out') => {
   const [y, mo, d, h, mi] = when.split(/\D/).map(Number);
-  return { date: new Date(y, mo - 1, d, h, mi), hour: h, amount, dir, name, kind };
+  const t = { date: new Date(y, mo - 1, d, h, mi), hour: h, amount, dir, name, kind };
+  if (branded(name)) t.brand = true;
+  return t;
 };
 
 test('buildStats: null without outgoing payments', () => {
@@ -1132,6 +1140,110 @@ test('E1n: one RentMyStay payment is rent from the brand map: counted, never top
   assert.deepStrictEqual([t[0].name, t[0].kind], ['RentMyStay', 'rent']);
   const st = buildStats(t);
   assert.deepStrictEqual([st.kinds.rent, st.total, st.topSpend.name, st.biggest.name], [1, 18800, 'KRISHNA STORES', 'KRISHNA STORES']);
+});
+
+// E1o: PhonePe CSV rows, one per payee, a minute apart from 08:01 so the first row is `first`
+const ppRows = (...pays) => parseLines([PHONEPE_HEAD, ...pays.map(([name, amt = 100], i) => T('Sep 25, 2026', `08:${String(i + 1).padStart(2, '0')} AM`, `Paid to ${name}`, `T${i}`, 'U', 'DEBIT', 'Paid by XXXX1234', String(amt)))]);
+
+test('E1o: R5 mislabel fixes, new brands by brand or legal name, and look-alikes left alone', () => {
+  const cases = [
+    ['NoBrokerHood', 'NoBrokerHood', 'bill'], ['NoBroker Technologies', 'NoBroker', 'rent'], ['Goibibo', 'Goibibo', 'travel'], ['redBus', 'redBus', 'travel'],
+    ['JioCinema', 'JioHotstar', 'sub'], ['JioStar India Pvt Ltd', 'JioHotstar', 'sub'], ['MYJIO', 'Jio', 'bill'], ['JIOPREP', 'Jio', 'bill'], ['JioSaavn', 'JioSaavn', 'sub'],
+    ['Amazon Fresh', 'Amazon Fresh', 'quick'], ['Amazon Prime', 'Prime Video', 'sub'], ['Amazon Web Services India', 'AWS', 'sub'], ['Amazon Seller Services', 'Amazon', 'shop'],
+    ['Flipkart Minutes', 'Flipkart Minutes', 'quick'], ['Dunkin Donuts', "Dunkin'", 'food'], ['Popeyes', 'Popeyes', 'food'], ['Jubilant Foodworks', "Domino's", 'food'],
+    ['Eternal Limited', 'Zomato', 'food'], ['Ola Electric Mobility', 'Ola Electric', 'shop'], ['ANI Technologies', 'Ola', 'ride'], ['Airtel Prepaid', 'Airtel', 'bill'],
+    ['Mebigo Labs', 'Kuku FM', 'sub'], ['iDisha Info Labs', 'Quick Ride', 'ride'], ['Curefit Healthcare Pvt Ltd', 'cult.fit', 'sub'],
+    ['Starbucks', 'Starbucks', 'food'], ['Licious', 'Licious', 'quick'], ['MyGate', 'MyGate', 'bill'], ['TANGEDCO', 'TANGEDCO', 'bill'], ['KSRTC', 'KSRTC', 'travel'],
+    ['L&T Metro Rail', 'Hyderabad Metro', 'ride'], ['Urban Company', 'Urban Company', null], ['Google India Digital', 'Google', 'sub'], ['LinkedIn', 'LinkedIn', 'sub'],
+    ['Amul Parlour', 'Amul', 'food'], ['Paytm Travel', 'Paytm Travel', 'travel'], ['Vodafone Idea', 'Vi', 'bill'], ['Croma', 'Croma', 'shop'],
+  ];
+  assert.deepStrictEqual(ppRows(...cases.map(([raw]) => [raw])).map((t) => [t.name, t.kind]), cases.map(([, n, k]) => [n, k]));
+  // look-alikes keep their own name: no brand is put on them
+  // SBI cuts names to 8 letters: "CRED REN" is CRED RentPay (rent, from the VPA), not a CRED card bill
+  const sbi = parseLines(['3 Apr 2026 3 Apr 2026 TO TRANSFER- 25,000.00 9,000.00', 'UPI/DR/612345679381/CRED REN/YESB/cred.rentpay@axis/Pay-',
+    '4 Apr 2026 4 Apr 2026 TO TRANSFER- 2,000.00 7,000.00', 'UPI/DR/612345679382/CRED CLU/YESB/cred.club@axis/Pay-',
+    '5 Apr 2026 5 Apr 2026 TO TRANSFER- 799.00 6,201.00', 'UPI/DR/612345679383/ACT FIBE/YESB/x@ybl/Pay-']); // not the loan app Fibe
+  assert.deepStrictEqual(sbi.map((t) => [t.name, t.kind]), [['RentPay', 'rent'], ['CRED', 'bill'], ['ACT Fibernet', 'bill']]);
+  const look = ['Eternal Jewellers', 'Delicious Cakes', 'Chai Adda', 'Gaana Bajana Band', 'Westside Motors', 'Amul Patel', 'Airtel Payments Bank', 'Super Subway Mobiles'];
+  assert.deepStrictEqual(ppRows(...look.map((n) => [n])).map((t) => t.name), look);
+});
+
+test('E1o: R5/Q8 sensitive payees are never named, even behind a brand (Amazon Pay Later); cult.fit and Kuku FM stay visible', () => {
+  const firstName = (raw) => buildStats(ppRows([raw, 900], ['Swiggy', 50])).first.name;
+  for (const n of ['HealthKart', 'Wellness Forever', 'Davaindia', 'Muthoot Fincorp', 'Manappuram', 'Tata Capital', 'Amazon Pay Later', 'Flipkart Pay Later',
+    'Paytm Postpaid', 'OneCard', 'Zupee', 'Probo', '1xBet', 'QuackQuack', 'Hipbar', 'Living Liquidz', 'Tonique', 'Joinditto', 'Sai Kidney Care', 'Paisabazaar', 'Ullu Digital'])
+    assert.strictEqual(firstName(n), null, n);
+  for (const [raw, shown] of [['Curefit Healthcare Pvt Ltd', 'cult.fit'], ['Mebigo Labs', 'Kuku FM'], ['Amazon', 'Amazon']]) assert.strictEqual(firstName(raw), shown, raw);
+  // on a bank row too; a sensitive word in the VPA still hides a brand ("OLA FINANCIAL" with an "olafinancial" VPA is Ola Money credit)
+  const b = buildStats(parseLines(['01/04/2026 900.00 DR 9100.00 UPI/DR/612345679351/CUREFIT HEALTHCARE/YESB/curefit@icici',
+    '02/04/2026 63.00 DR 9037.00 UPI/DR/612345679352/OLA FINANCIAL/YESB/ola.financial@axis']));
+  assert.deepStrictEqual([b.topSpend.name, b.topSpend.known, b.count], ['cult.fit', true, 2]);
+  assert.strictEqual(buildStats(parseLines(['02/04/2026 63.00 DR 9037.00 UPI/DR/612345679352/OLA FINANCIAL/YESB/ola.financial@axis'])).first.name, null);
+});
+
+test('E1o: payment gateways, "Bank Acco" transfers and app placeholders count but are never named', () => {
+  const st = buildStats(ppRows(['Razorpay Software Pvt Ltd', 900], ['BillDesk', 800], ['PayU Payments', 700], ['PhonePe Merchant', 600], ['Paytm App', 500], ['Pine Labs', 400], ['Swiggy', 50]));
+  assert.deepStrictEqual([st.count, st.total, st.first.name, st.topSpend.name, st.biggest.name, st.people], [7, 3950, null, 'Swiggy', 'Swiggy', 0]);
+  const p2a = buildStats(parseLines(['3 Apr 2026 3 Apr 2026 TO TRANSFER- 5,000.00 9,000.00', 'UPI/P2A/612345679361/Bank Acco/SBIN/Pay-',
+    '4 Apr 2026 4 Apr 2026 TO TRANSFER- 300.00 8,700.00', 'UPI/P2M/612345679362/SWIGGY/YESB/swiggy@icici/Pay-']));
+  assert.deepStrictEqual([p2a.count, p2a.total, p2a.first.name, p2a.biggest.name], [2, 5300, null, 'Swiggy']);
+});
+
+test('E1o: investments are not spending (Vallabh): out of total, count and every card; look-alike shops still count', () => {
+  const st = buildStats(ppRows(['Zerodha Broking Ltd', 5000], ['Groww', 1000], ['Indian Clearing Corporation', 2000], ['SBI Mutual Fund', 500], ['Paytm Money', 700],
+    ['Swiggy', 300], ['Sip N Bite Cafe', 200], ['Grow More Fertilisers', 150], ['Angel One Beauty Parlour', 120]));
+  assert.deepStrictEqual([st.count, st.total, st.biggest.name, st.monthly[8]], [4, 770, 'Swiggy', 770]);
+  // a bank row known only by its VPA
+  const b = buildStats(parseLines(['01/04/2026 5000.00 DR 9100.00 UPI/DR/612345679371/ZBL/YESB/zerodhabroking@hdfcbank', '02/04/2026 300.00 DR 8800.00 UPI/DR/612345679372/SWIGGY/YESB/swiggy@icici']));
+  assert.deepStrictEqual([b.count, b.total], [1, 300]);
+});
+
+test('E1o: the demo samples\' known flags agree with the brand map (Croma now shows by name)', () => {
+  const knownFor = (name, kind) => buildStats([tx('2026-01-01 10:00', 100, name, kind)]).first.known;
+  for (const S of [SAMPLE_STATS, SAMPLE_STATS_ALT]) for (const f of ['topSpend', 'biggest', 'first']) {
+    const x = S[f]; if (x && x.name && !x.person) assert.strictEqual(x.known, knownFor(x.name, x.kind || null), `${f} ${x.name}`);
+  }
+  assert.strictEqual(SAMPLE_STATS.biggest.known, true);
+});
+
+// Q11: what a card would show for one payee: [first.name, first.known, first.person]
+const q11 = (raw) => { const f = buildStats(ppRows([raw, 900])).first; return [f.name, f.known, f.person]; };
+
+test('Q11: people whose names look like a brand stay people (Tanishq, Ratnadeep, Vidisha, Akasa, Hennessy, Saavni)', () => {
+  for (const n of ['Tanishq Sharma', 'Tanishq', 'Ratnadeep Patil', 'Vidisha Sharma', 'Nidisha Rao', 'Akasa Singh', 'Hennessy Dsouza', 'Saavni Kulkarni'])
+    assert.deepStrictEqual(q11(n), [n.split(' ')[0], false, true], n);
+  for (const [raw, shown] of [['Tanishq Jewellery', 'Tanishq'], ['Ratnadeep Supermarket', 'Ratnadeep'], ['Akasa Air', 'Akasa Air'], ['JioSaavn', 'JioSaavn'], ['Saavn Media', 'JioSaavn'],
+    ['Hennes & Mauritz Retail', 'H&M'], ['iDisha Info Labs', 'Quick Ride'], ['Imagine Marketing Ltd', 'boAt']]) assert.deepStrictEqual(q11(raw), [shown, true, false], raw);
+  assert.strictEqual(q11('Imagine Marketing Solutions')[1], false);
+  // audit: older patterns with the same flaw
+  for (const n of ['Bundla Ramesh', 'Haldiram Agarwal']) assert.deepStrictEqual(q11(n), [n.split(' ')[0], false, true], n);
+  assert.strictEqual(q11('Tanishq Stores')[1], false);
+  for (const [raw, shown] of [['Bundl Technologies Pvt Ltd', 'Swiggy'], ['HALDIRAM', "Haldiram's"], ['Haldirams', "Haldiram's"], ['Haldiram Snacks Pvt Ltd', "Haldiram's"]]) assert.deepStrictEqual(q11(raw), [shown, true, false], raw);
+});
+
+test('Q11: known comes from a brand pattern match, never from a payee that is merely named like a brand', () => {
+  for (const n of ['Amul', 'More', 'Titan', 'Olive', 'Yatra', 'Chalo', 'Gaana', 'Bounce', 'Lifestyle', 'Vi', 'Hello World']) assert.strictEqual(q11(n)[1], false, n);
+  const st = buildStats(ppRows(['Titan', 900], ['More', 500]));
+  assert.deepStrictEqual([st.topSpend.known, st.biggest && st.biggest.known], [false, st.biggest ? false : null]);
+  assert.deepStrictEqual(q11('Swiggy'), ['Swiggy', true, false]);
+  assert.deepStrictEqual(q11('Google'), ['Google', true, false]); // the whole name, in a pattern
+});
+
+test('Q11: a sensitive word in the raw name or VPA beats a brand match; cult.fit is the allow-listed exception', () => {
+  for (const n of ['Ola Financial Services', 'Jio Finance', 'Amazon Pharmacy', 'Airtel Finance', 'CRED Cash', 'Tata Digital Health', 'Flipkart Health Plus', 'Swiggy Wine Shop'])
+    assert.deepStrictEqual(q11(n).slice(0, 2), [null, false], n);
+  assert.deepStrictEqual(q11('Curefit Healthcare Pvt Ltd'), ['cult.fit', true, false]);
+  assert.deepStrictEqual(q11('Mebigo Labs'), ['Kuku FM', true, false]); // legal names ending in Labs, allow-listed with it
+  const b = (name, vpa) => buildStats(parseLines([`01/04/2026 900.00 DR 9100.00 UPI/DR/612345679391/${name}/YESB/${vpa}`])).first;
+  assert.deepStrictEqual([b('JIO', 'jiofinance@hdfcbank').name, b('AMAZON', 'amazonpharmacy@axis').name, b('CUREFIT HEALTHCARE', 'curefit.health@icici').name], [null, null, 'cult.fit']);
+});
+
+test('Q11: a local shop named like a chain is not that chain: the brand must start the name (after M/S, The)', () => {
+  for (const n of ['Sharma Chai Point', 'New India Mart', 'New Star Bazar', 'Wow Momos Stall', 'Cult Fitness Gym', 'Quick Ride Bike Rentals', 'Sri Sai Burger King', 'A1 Burger King'])
+    assert.strictEqual(q11(n)[1], false, n);
+  for (const [raw, shown] of [['M/S Chai Point', 'Chai Point'], ['The Souled Store Pvt Ltd', 'The Souled Store'], ['Tata Starbucks Private Limited', 'Starbucks'],
+    ['Reliance Jio Infocomm', 'Jio'], ['Bharti Airtel Limited', 'Airtel'], ['Star Bazaar', 'Star Bazaar'], ['Quick Ride', 'Quick Ride'],
+    ['K040 KFC City Mall', 'KFC'], ['Www Myntra Com', 'Myntra']]) assert.deepStrictEqual(q11(raw), [shown, true, false], raw);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

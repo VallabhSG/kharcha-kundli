@@ -14,7 +14,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     hourly: [3100, 1450, 620, 310, 0, 120, 980, 4200, 9850, 14300, 42600, 9100,
       12400, 20800, 8900, 7400, 8200, 11600, 24580, 30500, 48900, 61240, 13200, 8460],
     late: { amt: 14920, count: 37, food: 10870, quick: 4050 },
-    biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15), known: false }, // a business: people never show here
+    biggest: { name: 'Croma', amount: 42000, date: new Date(2026, 2, 3, 10, 15), known: true }, // a business from the brand map (E1o)
     first: { hour: 8, min: 12, name: 'Ramesh', known: false, person: true }, // 1 Jan, 8:12 AM chai
     weekday: [212, 168, 171, 165, 178, 186, 204], // Sun..Sat
     kinds: { food: 166, quick: 14, shop: 96, ride: 38, travel: 6, sub: 24, bill: 41, rent: 12, person: 520, other: 367 },
@@ -135,9 +135,14 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var APP_LED = new RegExp('^\\s*(?:' + VERB.source + ')', 'i');
   // [payee pattern, brand, kind]: legal entities -> brands (formats.md §7 plus well-known parents).
   var BRANDS = [
-    // rent platforms (E1h)
+    // society maintenance (R5), before NoBroker: its "Hood" app collects maintenance, not rent
+    [/no\s*broker\s*hood/i, 'NoBrokerHood', 'bill'],
+    [/\bmy\s*gate\b|vivish\s*tech/i, 'MyGate', 'bill'],
+    [/apna\s*complex/i, 'ApnaComplex', 'bill'],
+    [/\badda\.io\b|apartment\s*adda|\badda\s*(?:app|payments?)\b/i, 'ADDA', 'bill'], // a bare "Adda" is a chai or momo stall
+    // rent platforms (E1h, R5)
     [/no\s*broker/i, 'NoBroker', 'rent'],
-    [/\brent\s*pay\b|cred\s*rent/i, 'RentPay', 'rent'],
+    [/\brent\s*pay\b|cred[\s._-]*rent/i, 'RentPay', 'rent'],
     [/housing\.com/i, 'Housing.com', 'rent'],
     [/magic\s*bricks/i, 'MagicBricks', 'rent'],
     [/red\s*giraffe/i, 'RedGiraffe', 'rent'],
@@ -148,48 +153,183 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/\bsettl\b/i, 'Settl', 'rent'],
     [/rent\s*my\s*stay/i, 'RentMyStay', 'rent'],
     [/\bhousr\b/i, 'Housr', 'rent'],
-    [/instamart/i, 'Swiggy Instamart', 'quick'],
-    [/swiggy|bundl/i, 'Swiggy', 'food'],
+    [/\bcoho\b/i, 'CoHo', 'rent'],
+    [/your[\s-]*space\s*(?:living|student|hostel|co-?living)/i, 'Your-Space', 'rent'],
+    [/olive\s*(?:living|by\s*embassy|co-?living)/i, 'Olive', 'rent'],
+    [/tribe\s*stays?/i, 'Tribe Stays', 'rent'],
+    [/\buniliv\b/i, 'Uniliv', 'rent'],
+    [/hello\s*world\s*(?:co-?living|living|stays?)/i, 'Hello World', 'rent'],
+    [/\bcred\b(?![\s._-]*r(?:e|\b))|dreamplug/i, 'CRED', 'bill'], // card bills; a bank-cut "CRED REN" is RentPay, left to the VPA
+    // food and quick commerce
+    [/(?:swiggy\s*)?instamart/i, 'Swiggy Instamart', 'quick'],
+    [/swiggy|\bbundl\b/i, 'Swiggy', 'food'], // "Bundla" is a surname
     [/blinkit|grofers|blink\s*commerce/i, 'Blinkit', 'quick'],
-    [/zomato|eternal/i, 'Zomato', 'food'],
+    [/zomato|\beternal\s*(?:ltd|limited)\b/i, 'Zomato', 'food'], // not "Eternal Jewellers"
     [/zepto|kiranakart/i, 'Zepto', 'quick'],
     [/bigbasket|innovative\s*retail/i, 'BigBasket', 'quick'],
     [/jio\s*mart/i, 'JioMart', 'quick'],
+    [/flipkart\s*minutes/i, 'Flipkart Minutes', 'quick'],
+    [/amazon\s*fresh/i, 'Amazon Fresh', 'quick'],
+    [/amazon\s*now\b/i, 'Amazon Now', 'quick'],
+    [/\blicious\b|delightful\s*gourmet/i, 'Licious', 'quick'], // not "Delicious Cakes"
+    [/fresh\s*to\s*home/i, 'FreshToHome', 'quick'],
+    [/country\s*delight/i, 'Country Delight', 'quick'],
+    [/mother\s*dairy/i, 'Mother Dairy', 'quick'],
     [/\bkfc\b/i, 'KFC', 'food'],
+    [/dunkin/i, "Dunkin'", 'food'], // Jubilant runs it too; the brand name wins
+    [/popeyes/i, 'Popeyes', 'food'],
     [/domino|jubilant\s*food/i, "Domino's", 'food'],
     [/mcdonald|hardcastle/i, "McDonald's", 'food'],
+    [/(?:tata\s*)?starbucks/i, 'Starbucks', 'food'],
+    [/burger\s*king|restaurant\s*brands\s*asia/i, 'Burger King', 'food'],
+    [/pizza\s*hut/i, 'Pizza Hut', 'food'],
+    [/taco\s*bell|burman\s*hospitality/i, 'Taco Bell', 'food'],
+    [/theobroma/i, 'Theobroma', 'food'],
+    [/baskin\s*robbins|graviss\s*foods/i, 'Baskin Robbins', 'food'],
+    [/barbeque[\s-]*nation/i, 'Barbeque Nation', 'food'],
+    [/chai\s*point|mountain\s*trail\s*foods/i, 'Chai Point', 'food'],
+    [/bikanervala/i, 'Bikanervala', 'food'],
+    [/wow\s*!?\s*momo\b/i, 'Wow! Momo', 'food'],
+    [/\beatclub\b|\bbox\s*8\b/i, 'EatClub', 'food'],
+    [/magic\s*pin|samast\s*tech/i, 'magicpin', 'food'],
+    [/hunger\s*box/i, 'HungerBox', 'food'],
+    [/eazy\s*diner/i, 'EazyDiner', 'food'],
+    [/indian\s*coffee\s*house/i, 'Indian Coffee House', 'food'],
+    [/adyar\s*ananda\s*bhavan/i, 'Adyar Ananda Bhavan', 'food'],
+    [/\bamul\s*(?:parlou?r|shop|ice\s*cream|dairy|store|outlet)\b|kaira\s*district|\bgcmmf\b/i, 'Amul', 'food'], // "Amul" alone is also a first name
+    // rides and transit
+    [/ola\s*electric/i, 'Ola Electric', 'shop'],
     [/\bola\b|ani\s*technologies/i, 'Ola', 'ride'],
     [/\buber\b/i, 'Uber', 'ride'],
     [/rapido|roppen/i, 'Rapido', 'ride'],
-    [/amazon/i, 'Amazon', 'shop'],
-    [/flipkart/i, 'Flipkart', 'shop'],
+    [/\byulu\b/i, 'Yulu', 'ride'],
+    [/bounce\s*(?:share|infinity|electric)|wicked\s*ride/i, 'Bounce', 'ride'],
+    [/quick\s*ride$|quickride|\bidisha\s*info/i, 'Quick Ride', 'ride'], // not "Vidisha", not "Quick Ride Bike Rentals"
+    [/\bindrive\b/i, 'inDrive', 'ride'],
+    [/park\s*\+|\bparkplus\b/i, 'Park+', 'ride'],
+    [/l\s*&?\s*t\s*metro|hyderabad\s*metro/i, 'Hyderabad Metro', 'ride'],
+    [/\bcmrl\b|chennai\s*metro/i, 'Chennai Metro', 'ride'],
+    [/maha\s*metro|maharashtra\s*metro|pune\s*metro|nagpur\s*metro/i, 'Maha Metro', 'ride'],
+    [/\bkmrl\b|kochi\s*metro/i, 'Kochi Metro', 'ride'],
+    [/kolkata\s*metro/i, 'Kolkata Metro', 'ride'],
+    [/\bgmrc\b|ahmedabad\s*metro|gujarat\s*metro/i, 'Gujarat Metro', 'ride'],
+    [/\bupmrc\b|lucknow\s*metro/i, 'UP Metro', 'ride'],
+    [/\bbest\s*(?:undertaking|bus)\b/i, 'BEST', 'ride'],
+    [/zophop|\bchalo\s*(?:app|mobility|bus)\b/i, 'Chalo', 'ride'],
+    [/\baictsl\b/i, 'AiCTSL', 'ride'],
+    // shopping
+    [/amazon\s*prime|prime\s*video/i, 'Prime Video', 'sub'],
+    [/amazon\s*web\s*services|\baws\s*india\b/i, 'AWS', 'sub'],
+    [/amazon(?!\s*pay\s*later)/i, 'Amazon', 'shop'], // Pay Later is BNPL: sensitive
+    [/flipkart(?!\s*pay\s*later)/i, 'Flipkart', 'shop'],
     [/myntra/i, 'Myntra', 'shop'],
     [/meesho|fashnear/i, 'Meesho', 'shop'],
+    [/nykaa|fsn\s*e-?commerce/i, 'Nykaa', 'shop'],
+    [/\bajio\b/i, 'AJIO', 'shop'],
+    [/tata\s*cliq/i, 'Tata CLiQ', 'shop'],
+    [/tata\s*(?:neu|unistore|digital)/i, 'Tata Neu', 'shop'],
+    [/\bcroma\b|infiniti\s*retail/i, 'Croma', 'shop'],
+    [/lenskart/i, 'Lenskart', 'shop'],
+    [/pepperfry/i, 'Pepperfry', 'shop'],
+    [/snapdeal/i, 'Snapdeal', 'shop'],
+    [/first\s*cry|brainbees/i, 'FirstCry', 'shop'],
+    [/purplle/i, 'Purplle', 'shop'],
+    [/\bboat\s*(?:lifestyle|store)|imagine\s*marketing\s*(?:ltd|limited|pvt|private)/i, 'boAt', 'shop'],
+    [/mama\s*earth|honasa/i, 'Mamaearth', 'shop'],
+    [/westside\s*(?:store|retail|\.com)/i, 'Westside', 'shop'],
+    [/\bzudio\b/i, 'Zudio', 'shop'],
+    [/star\s*bazaa?r|trent\s*hypermarket/i, 'Star Bazaar', 'shop'],
+    [/shoppers\s*stop/i, 'Shoppers Stop', 'shop'],
+    [/lifestyle\s*international/i, 'Lifestyle', 'shop'],
+    [/max\s*fashion/i, 'Max Fashion', 'shop'],
+    [/pantaloons/i, 'Pantaloons', 'shop'],
+    [/hennes\s*(?:&|and)\s*mauritz/i, 'H&M', 'shop'], // "H & M" alone could be initials; "Hennessy" is a name
+    [/uniqlo/i, 'Uniqlo', 'shop'],
+    [/\bikea\b/i, 'IKEA', 'shop'],
+    [/vijay\s*sales/i, 'Vijay Sales', 'shop'],
+    [/tanishq\s*(?:jewel|showroom)/i, 'Tanishq', 'shop'], // alone it's a first name
+    [/caratlane/i, 'CaratLane', 'shop'],
+    [/titan\s*company/i, 'Titan', 'shop'],
+    [/more\s*(?:retail|supermarket|megastore)/i, 'More', 'shop'],
+    [/spencer'?s\s*retail/i, "Spencer's", 'shop'],
+    [/ratnadeep\s*(?:super|retail|mart)/i, 'Ratnadeep', 'shop'], // alone it's a first name
+    [/nature'?s\s*basket/i, "Nature's Basket", 'shop'],
+    [/style\s*baa?zaa?r|baazar\s*retail/i, 'Style Baazar', 'shop'],
+    [/vishal\s*mega\s*mart/i, 'Vishal Mega Mart', 'shop'],
+    [/souled\s*store/i, 'The Souled Store', 'shop'],
+    [/indiamart/i, 'IndiaMART', 'shop'], // "India Mart" with a space is any local shop
+    // travel
     [/irctc/i, 'IRCTC', 'travel'],
     [/makemytrip/i, 'MakeMyTrip', 'travel'],
+    [/go\s*ibibo/i, 'Goibibo', 'travel'], // before redBus: a bare "Ibibo Group" stays redBus (one entity, two brands)
+    [/cleartrip/i, 'Cleartrip', 'travel'],
+    [/ease\s*my\s*trip|easy\s*trip\s*planners/i, 'EaseMyTrip', 'travel'],
+    [/\byatra\s*(?:online|\.com)/i, 'Yatra', 'travel'],
+    [/ixigo|le\s*travenues/i, 'ixigo', 'travel'],
+    [/abhi\s*bus/i, 'AbhiBus', 'travel'],
+    [/paytm\s*travel/i, 'Paytm Travel', 'travel'],
+    [/\bair\s*india\b(?!\s*colony)/i, 'Air India', 'travel'],
+    [/akasa\s*air|snv\s*aviation/i, 'Akasa Air', 'travel'],
+    [/spice\s*jet/i, 'SpiceJet', 'travel'],
     [/interglobe|\bindigo\b/i, 'IndiGo', 'travel'],
+    [/\bagoda\b/i, 'Agoda', 'travel'],
+    [/booking\.com/i, 'Booking.com', 'travel'],
+    [/airbnb/i, 'Airbnb', 'travel'],
     [/\boyo\b|oravel/i, 'OYO', 'travel'],
+    [/treebo|ruptub/i, 'Treebo', 'travel'],
+    [/fab\s*hotels|casa2\s*stays/i, 'FabHotels', 'travel'],
+    [/zostel/i, 'Zostel', 'travel'],
+    ...'KSRTC TSRTC TGSRTC MSRTC APSRTC UPSRTC GSRTC RSRTC HRTC'.split(' ').map((a) => [new RegExp('\\b' + a + '\\b', 'i'), a, 'travel']), // state buses
+    // movies, services, government fees: named, no kind
     [/bookmyshow|bigtree\s*entertainment/i, 'BookMyShow', null],
+    [/pvr\s*(?:inox|cinemas?|ltd|limited)\b|inox\s*(?:leisure|movies|cinemas?)\b/i, 'PVR INOX', null],
+    [/miraj\s*cinemas?/i, 'Miraj Cinemas', null],
+    [/urban\s*company|urbanclap/i, 'Urban Company', null],
+    [/delhivery/i, 'Delhivery', null],
+    [/physics\s*wallah/i, 'PhysicsWallah', null],
+    [/protean\s*e-?gov|nsdl\s*e-?gov/i, 'Protean eGov', null],
+    [/\bmp\s*online\b/i, 'MP Online', null],
     [/\bbpcl\b|bharat\s*petroleum/i, 'BPCL', null],
     [/\bhpcl\b|hindustan\s*petroleum/i, 'HPCL', null],
     [/\biocl?\b|indian\s*oil/i, 'IOCL', null],
+    // bills: power, water, telecom, DTH, gas, civic
     [/bescom|bangalore\s*electricity/i, 'BESCOM', 'bill'],
     [/msedcl|maharashtra\s*state\s*electricity/i, 'MSEDCL', 'bill'],
     [/\bbses\b/i, 'BSES', 'bill'],
+    ...('TANGEDCO TNPDCL TNEB TGSPDCL TSSPDCL TGNPDCL TSNPDCL APSPDCL APEPDCL APCPDCL UPPCL PSPCL KSEB WBSEDCL CESC DHBVN UHBVN AVVNL JVVNL DVVNL ' +
+      'JDVVNL MPPKVVCL MPMKVVCL PGVCL DGVCL UGVCL MGVCL CESCOM GESCOM HESCOM MESCOM NBPDCL SBPDCL APDCL CSPDCL HPSEB HPSEBL JBVNL TPDDL BWSSB HMWSSB BBMP GHMC MCGM')
+      .split(' ').map((a) => [new RegExp('\\b' + a + '\\b', 'i'), a, 'bill']), // discoms, water boards, municipal bodies (BBPS names)
+    [/torrent\s*power/i, 'Torrent Power', 'bill'],
+    [/delhi\s*jal\s*board/i, 'Delhi Jal Board', 'bill'],
+    [/property\s*tax/i, 'Property Tax', 'bill'],
     [/sbi\s*card/i, 'SBI Card', 'bill'],
     [/netflix/i, 'Netflix', 'sub'],
     [/spotify/i, 'Spotify', 'sub'],
-    [/hotstar|novi\s*digital/i, 'JioHotstar', 'sub'],
-    [/airtel/i, 'Airtel', 'bill'],
-    [/\bjio\b/i, 'Jio', 'bill'],
+    [/(?:jio\s*|disney\s*\+?\s*)?hotstar|novi\s*digital|jio\s*star|jio\s*cinema|viacom\s*18/i, 'JioHotstar', 'sub'], // before Jio
+    [/(?:jio\s*)?saavn\b/i, 'JioSaavn', 'sub'], // not "Saavni"
+    [/(?:bharti\s*)?airtel(?!\s*payments?\s*bank)/i, 'Airtel', 'bill'], // Airtel Payments Bank is a transfer, never named
+    [/\b(?:reliance\s*|my\s*)?jio(?:\b|post|prep|rech|fib)/i, 'Jio', 'bill'], // MYJIO, JIOPREP, JIORECH...
+    [/vodafone|\bvi\s*(?:prepaid|postpaid|recharge)\b/i, 'Vi', 'bill'],
+    [/\bbsnl\b/i, 'BSNL', 'bill'],
+    [/\bmtnl\b/i, 'MTNL', 'bill'],
+    [/\bact\s*fibe(?:r|\b)|atria\s*convergence/i, 'ACT Fibernet', 'bill'], // SBI's cut "ACT FIBE" too (not the loan app Fibe)
+    [/hathway/i, 'Hathway', 'bill'],
+    [/excitel/i, 'Excitel', 'bill'],
+    [/tata\s*(?:play|sky)\b/i, 'Tata Play', 'bill'],
+    [/dish\s*tv/i, 'Dish TV', 'bill'],
+    [/\bd2h\b/i, 'd2h', 'bill'],
+    [/sun\s*direct/i, 'Sun Direct', 'bill'],
+    [/\bhp\s*gas\b/i, 'HP Gas', 'bill'],
+    [/adani\s*total\s*gas/i, 'Adani Total Gas', 'bill'],
     // common unbranded-looking merchants (E1j): chains, metros, utilities, gas
     [/decathlon/i, 'Decathlon', 'shop'],
     [/\bd\s*mart\b|avenue\s*supermarts?/i, 'DMart', 'shop'],
     [/reliance\s*(?:smart|fresh|retail|trends|digital)/i, 'Reliance Retail', 'shop'],
+    [/smart\s*bazaa?r/i, 'Smart Bazaar', 'shop'],
     [/chaayos/i, 'Chaayos', 'food'],
     [/third\s*wave/i, 'Third Wave Coffee', 'food'],
-    [/cafe\s*coffee\s*day|\bccd\b/i, 'Cafe Coffee Day', 'food'],
-    [/haldiram/i, "Haldiram's", 'food'],
+    [/cafe\s*coffee\s*day|coffee\s*day\s*global|\bccd\b/i, 'Cafe Coffee Day', 'food'],
+    [/haldiram'?s|haldiram\s*(?:s|sn\w*|foods?|bhujia|products|marketing|ethnic|restaurant|sweets)\b|^haldiram$/i, "Haldiram's", 'food'], // also a first name
     [/rebel\s*foods|behrouz|faasos/i, 'Rebel Foods', 'food'],
     [/bmrcl|namma\s*metro|bangalore\s*metro/i, 'Namma Metro', 'ride'],
     [/\bdmrc\b|delhi\s*metro/i, 'Delhi Metro', 'ride'],
@@ -203,9 +343,23 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/bharat\s*gas/i, 'Bharat Gas', 'bill'],
     [/\bindane\b/i, 'Indane', 'bill'],
     [/redbus|ibibo/i, 'redBus', 'travel'],
+    // subscriptions
     [/youtube/i, 'YouTube', 'sub'],
     [/google\s*play/i, 'Google Play', 'sub'],
+    [/\bgoogle\s*(?:india|asia|llc|cloud|one|pl\b|i\b)|\bgooglei\b|^google$/i, 'Google', 'sub'], // Play, One, YouTube billing entities
     [/apple\s*(?:media|services)|itunes/i, 'Apple', 'sub'],
+    [/sony\s*liv|culver\s*max/i, 'Sony LIV', 'sub'],
+    [/\bzee\s*5\b|zee\s*entertainment/i, 'ZEE5', 'sub'],
+    [/\bgaana\s*(?:plus|\.com|ltd|limited)\b|gamma\s*gaana/i, 'Gaana', 'sub'], // "gaana" alone is Hindi for song
+    [/kuku\s*fm|mebigo/i, 'Kuku FM', 'sub'],
+    [/pocket\s*fm/i, 'Pocket FM', 'sub'],
+    [/openai|chat\s*gpt/i, 'OpenAI', 'sub'],
+    [/times\s*prime/i, 'Times Prime', 'sub'],
+    [/linkedin/i, 'LinkedIn', 'sub'],
+    [/fan\s*code/i, 'FanCode', 'sub'],
+    [/\brooter\b/i, 'Rooter', 'sub'],
+    [/go\s*daddy/i, 'GoDaddy', 'sub'],
+    [/cult\.?\s*fit\b|curefit/i, 'cult.fit', 'sub'], // a gym, not medical (master's call): the brand wins over "Healthcare"
   ];
   // ponytail: keyword guess for independent eateries; misses names without a food word.
   // Rent labels some apps print ("House Rent", "Rent Payment"): rent, keeping the payee's name.
@@ -219,6 +373,23 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   var SUBISH = /subscription|\bmusic\b|streaming|\bott\b/i;
   var TRAVELISH = /airlines|airways|aviation|\bair\s*india\b|\btravels\b|\btours\b|holidays|\bbus(?:es)?\b|\btrips?\b/i;
   var HINTS = [[RENTISH, 'rent'], [FOODISH, 'food'], [BILLISH, 'bill'], [RIDEISH, 'ride'], [SHOPISH, 'shop'], [QUICKISH, 'quick'], [SUBISH, 'sub'], [TRAVELISH, 'travel']];
+  // The brand for a raw payee name, or null (Q11). A txn it names carries brand: true, the only source of `known`.
+  // - A sensitive word in the raw name wins ("Amazon Pharmacy", "Jio Finance" stay hidden). BRAND_SAFE is the allow-list:
+  //   cult.fit is a gym (master's call), and two legal names merely end in "Labs".
+  // - The brand must start the name, after M/S, Mr, The: "Sharma Chai Point" and "New Star Bazar" are local shops.
+  // ponytail: a real outlet printed with a prefix ("Hotel X Swiggy") stays unknown; it shows a kind label instead.
+  var BRAND_SAFE = /curefit|cult\.?\s*fit\b|mebigo\s*labs|idisha\s*info\s*labs|\bact\s*fibe/i; // "ACT FIBE(rnet)" isn't the loan app Fibe
+  var LEAD = /^(?:(?:m\/s|mr|mrs|ms|shri|sri|the|www|[a-z]\d{3})\b\.?\s*)+/i; // also "www", and outlet codes like "K040 KFC"
+  var starts = (b, s) => { var m = b[0].exec(s); return m && m.index === 0; };
+  var brandOf = (name) => {
+    if (!BRAND_SAFE.test(name) && sens({ name })) return null;
+    var s = name.replace(LEAD, '');
+    return BRANDS.find((b) => starts(b, s)) || null;
+  };
+  // Investments aren't spending (Vallabh): flagged here, dropped in buildStats like a self-transfer. Brand, clearing-house or
+  // VPA names only; a bare "SIP" or "fund" isn't enough.
+  // ponytail: a named list; an unlisted broker or fund house still counts as spending. Add names as fixtures show them.
+  var INVEST = /zerodha|\bgroww\b|upstox|rksv\s*securities|angel\s*(?:one\s*(?:ltd|limited)|broking)|indmoney|indstocks|kuvera|paytm\s*money|\biccl\b|indian\s*clearing|nse\s*clearing|\bnsccl\b|bse\s*star|mutual\s*fund|kfin\s*tech|mf\s*utilit/i;
   var hint = (name) => (HINTS.find((h) => h[0].test(name)) || [])[1] || null;
   // The same word stems inside a VPA (bank rows keep it whole when the name is cut short): "malgudtiffin@ybl".
   var VPA_HINTS = [[/tiffin|biryan|bhojan|coffee|bakery|bakers|kitchen|sweets|momo|dhaba|cafe|restau|eatery|canteen|chaat/, 'food'],
@@ -271,10 +442,13 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       .replace(/^[\s:-]+/, '').replace(/[^\p{L}\p{M}\p{N})*.]+$/u, '').trim();
     if (!masked(name)) name = name.replace(/\s*\d{6,}/g, '').trim(); // consumer numbers: "BESCOM 12345678901"
     name = verb[3] || name || (v ? v[0] : '');
-    var kind = verb[2] || null, brand = BRANDS.find((b) => b[0].test(name));
+    var kind = verb[2] || null, brand = brandOf(name), invest = INVEST.test(name);
     if (brand) { name = brand[1]; kind = brand[2]; }
     else if (!kind) kind = hint(name);
-    return { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || inst || verb[1], name, kind, ref };
+    var txn = { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || inst || verb[1], name, kind, ref };
+    if (brand) txn.brand = true;
+    if (invest) txn.invest = true;
+    return txn;
   }
 
   // ---------- bank statements ----------
@@ -331,13 +505,17 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     if (!name || /@|\d/.test(name) || /^[a-z0-9._-]+$/.test(name) || /^(NA|UPI)$/i.test(name)) name = '';
     // The brand comes from the name, else from the start of the VPA (banks cut names short; "rahul.ola@" isn't Ola).
     var vpa = (f.find((x) => x.includes('@')) || '').replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
-    var brand = BRANDS.find((b) => b[0].test(name)) || (vpa && BRANDS.find((b) => { var m = b[0].exec(local); return m && m.index === 0; }));
+    // A sensitive word in the VPA hides the payee and blocks a brand too ("OLA FINANCIAL" + "olafinancialse@", "JIO" + "jiofinance@").
+    var hot = !!local && !BRAND_SAFE.test(name + ' ' + local) && SENSITIVE.test(local.replace(/\d+/g, ' ')); // digits go first, so "rahul11@" isn't a fantasy app
+    var brand = hot || (name && sens({ name }) && !BRAND_SAFE.test(name)) ? null : brandOf(name) || (vpa && BRANDS.find((b) => starts(b, local))) || null;
+    var invest = INVEST.test(name + ' ' + local);
     if (brand) { name = brand[1]; kind = brand[2]; }
     else kind = hint(name) || (local && (VPA_HINTS.find((h) => h[0].test(local.toLowerCase())) || [])[1]) || null;
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
     if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa) || VPA_BIZ.test(local.toLowerCase())) row.t.merchant = true; // a business even when its name looks like a person's
-    // banks cut names short ("APOLLO P"); the VPA keeps the word. Digits go first, so "rahul11@" isn't a fantasy app.
-    if (local && SENSITIVE.test(local.replace(/\d+/g, ' '))) row.t.sensitive = true;
+    if (brand) row.t.brand = true;
+    if (hot) row.t.sensitive = true; // banks cut names short ("APOLLO P"); the VPA keeps the word
+    if (invest) row.t.invest = true;
     row.cut = brand ? 0 : (name || '').length;
     return row;
   }
@@ -486,20 +664,24 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     '\\bcare\\s*(?:health|hospitals?|clinic|insurance)', '\\bapollo\\s*(?:h|ph|cl|di|24|[pcd]\\b)', 'fortis', '\\bmanipal\\b', '\\bmax\\s*(?:health|hosp|super)', 'medanta',
     'narayana\\s*(?:health|hrudayalaya|hosp|multi)', '\\baster\\s*(?:dm|cmi|rv|medcity|hosp|clinic|pharm)', 'cloud\\s*nine', '\\bkims\\b', 'rainbow\\s*child',
     'motherhood\\s*hosp', 'sankara\\s*nethra', 'aravind\\s*eye', '\\baiims\\b', 'practo', '1mg', 'netmeds', 'truemeds', 'medibuddy', 'medplus', '\\bmfine\\b',
-    'thyrocare', 'metropolis', 'redcliffe', 'healthians', '\\bagilus\\b',
+    'thyrocare', 'metropolis', 'redcliffe', 'healthians', '\\bagilus\\b', 'health\\s*(?:kart|ify)', 'wellness\\s*forever', 'dava\\s*india', 'frank\\s*ross',
+    'generic\\s*aadhaar', 'kidney',
     // insurance
     'insurance', '\\blic\\b', 'star\\s*health', '\\backo\\b', 'go\\s*digit|digit\\s*(?:general|insurance)', 'policy\\s*bazaar', 'hdfc\\s*ergo', 'icici\\s*lombard',
-    'niva\\s*bupa|max\\s*bupa', 'bajaj\\s*allianz', 'tata\\s*aig',
+    'niva\\s*bupa|max\\s*bupa', 'bajaj\\s*allianz', 'tata\\s*aig', 'joinditto|ditto\\s*insurance',
     // loans, EMIs, buy-now-pay-later
     '\\bloans?\\b', '\\bemi\\b', 'financ', 'finserv', 'bajaj\\s*fin', '\\bbajaj\\s*fi?\\b', 'credit', 'kreditbee', 'money\\s*view', 'mpokket', 'lendingkart',
     'navi\\s*(?:finserv|technolog|loan|fin\\b)', 'sliceit|\\bslice\\s*(?:card|pay)', 'lazy\\s*pay', '\\bsimpl\\b', '\\bfibe\\b|earlysalary', 'kissht', '\\bcashe\\b',
-    'home\\s*credit', 'paysense', '\\bdhani\\b', 'zestmoney',
+    'home\\s*credit', 'cred\\s*cash', 'paysense', '\\bdhani\\b', 'zestmoney', 'fincorp', 'muthoot', 'manappuram', '\\biifl\\b', 'tata\\s*capital', 'birla\\s*capital',
+    'pay\\s*later', 'paytm\\s*postpaid', '\\bone\\s*card\\b|fpl\\s*tech', '\\buni\\s*cards?\\b', 'paisa\\s*bazaar',
     // fantasy sports, betting, gambling
-    'dream11', 'my11circle', '\\bmpl\\b', 'winzo', '\\ba23\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b',
+    'dream11', 'my11circle', '\\bmpl\\b', 'winzo', '\\ba23\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b', 'zupee', '\\bprobo\\b', 'parimatch', 'stake\\.com', 'fairplay', '1xbet',
     // dating
-    'tinder', '\\bbumble\\b', '\\bhinge\\b', '\\baisle\\b', 'truly\\s*madly', '\\bhappn\\b',
+    'tinder', '\\bbumble\\b', '\\bhinge\\b', '\\baisle\\b', 'truly\\s*madly', '\\bhappn\\b', 'quack\\s*quack',
+    // adult content (master's call, R5)
+    '\\bullu\\b',
     // alcohol ("Coffee Bar", "Juice Bar" are food)
-    '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b', 'tavern', 'madhushala',
+    '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b', 'tavern', 'madhushala', 'hipbar', 'living\\s*liquidz', '\\btonique\\b',
     // generic (Q5): "Superspeciality"/"Multispeciality" hospitals, fantasy apps named <word>11
     'speciali', '[a-z]11\\b', '(?:multi|super)[\\s-]*specia(?!ls?\\b)', // but "Super Special Biryani", "Specials Mart" are shops
   ].join('|'), 'i');
@@ -508,13 +690,16 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // ponytail: word lists; a "Wine & Dine Bar" with no other cue reads as food.
   var WEAK = /\b(?:health|labs?|wines?|bar)\b/gi, FOOD_WORD = /\b(?:juice|coffee|caf[eé]|restaurant|dine|dosa|bar-?b-?q|sutta|chai|kitchen|bakery)\b/i;
   var sens = (t) => !!t.sensitive || (SENSITIVE.test(t.name) && (!FOOD_WORD.test(t.name) || SENSITIVE.test(t.name.replace(WEAK, ' '))));
-  var BRAND_NAMES = new Set(BRANDS.map((b) => b[1]));
   // ponytail: people's names don't come camelCased ("SonyLIV") or with a trade suffix ("Bikanerwala"); anything else
   // without a business word, kind or merchant VPA still reads as a person.
   var BIZ_SHAPE = /[a-z][A-Z]|\w(?:wala|vala|walla)\b/;
-  var isPerson = (t) => !t.kind && !t.merchant && !BRAND_NAMES.has(t.name) && !masked(t.name) && !BIZ.test(t.name) && !BIZ_SHAPE.test(t.name) &&
+  // Gateways, P2A "Bank Acco(unt)" and app placeholders print in place of the merchant (R5 §11.5, Q8): counted, never named.
+  // ponytail: a real merchant printed only as its gateway loses its name; the kind label still shows.
+  var NONAME = /razorpay|\bpayu\b|cashfree|billdesk|cc\s*avenue|infibeam|juspay|easebuzz|instamojo|pine\s*labs|bharat\s*pe|^bank\s*acco|airtel\s*payments?\s*bank|^phone\s*pe(?:\s*(?:merchant|pvt|private|ltd|limited))*$|^paytm(?:\s*(?:app|pos|payments?|bank|pvt|ltd))*$|one\s*97/i;
+  var noname = (t) => !t.brand && NONAME.test(t.name);
+  var isPerson = (t) => !t.kind && !t.merchant && !t.brand && !masked(t.name) && !noname(t) && !BIZ.test(t.name) && !BIZ_SHAPE.test(t.name) &&
     !sens(t) && !/\d/.test(t.name);
-  var unnamed = (t) => masked(t.name) || sens(t) || t.kind === 'rent'; // counts as spending, never named on a card
+  var unnamed = (t) => masked(t.name) || noname(t) || sens(t) || t.kind === 'rent'; // counts as spending, never named on a card
   var firstName = (n) => n.replace(/^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+/i, '').split(/\s+/)[0];
   var shown = (t) => (isPerson(t) ? firstName(t.name) : t.name);
   var isImpulse = (t) => t.kind === 'food' || t.kind === 'quick';
@@ -528,8 +713,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   function byPayee(txns) {
     var m = {};
     txns.forEach((t) => {
-      var k = t.name.toUpperCase().replace(/\s+/g, ' ').trim();
-      var g = m[k] || (m[k] = { name: t.name, amt: 0, count: 0, kind: t.kind });
+      var k = (t.brand ? 'brand:' : '') + t.name.toUpperCase().replace(/\s+/g, ' ').trim(); // a payee merely named "Titan" isn't the brand
+      var g = m[k] || (m[k] = { name: t.name, amt: 0, count: 0, kind: t.kind, brand: !!t.brand });
       g.amt = r2(g.amt + t.amount); g.count++;
     });
     return Object.values(m).sort((a, b) => b.amt - a.amt);
@@ -561,7 +746,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var groups = {}, rent = new Set(), recurring = new Set();
     out.forEach((t) => { var k = t.name.toUpperCase().replace(/\s+/g, ' ').trim(); if (k) (groups[k] = groups[k] || []).push(t); });
     Object.values(groups).forEach((g) => {
-      if ((BRAND_NAMES.has(g[0].name) && g[0].kind && g[0].kind !== 'rent') || sens(g[0]) || NOT_RENT.test(g[0].name)) return;
+      if ((g[0].brand && g[0].kind && g[0].kind !== 'rent') || sens(g[0]) || NOT_RENT.test(g[0].name)) return;
       var big = g.filter((t) => t.amount >= RENT_MIN), m = big.length ? median(big.map((t) => t.amount)) : 0;
       var near = big.filter((t) => Math.abs(t.amount - m) <= RENT_SPREAD * m), ym = (t) => t.date.getFullYear() * 12 + t.date.getMonth();
       var months = new Set(near.map(ym)).size, paid = new Set(g.map(ym)).size;
@@ -570,7 +755,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     return out.map((t) => {
       var g = groups[t.name.toUpperCase().replace(/\s+/g, ' ').trim()], kind = t.kind;
       if (rent.has(t)) kind = 'rent';
-      else if (kind === 'food' && !BRAND_NAMES.has(t.name) && g && (recurring.has(g) || median(g.map((x) => x.amount)) >= FOOD_MEDIAN_MAX)) kind = null;
+      else if (kind === 'food' && !t.brand && g && (recurring.has(g) || median(g.map((x) => x.amount)) >= FOOD_MEDIAN_MAX)) kind = null;
       return kind === t.kind ? t : Object.assign({}, t, { kind });
     });
   }
@@ -602,7 +787,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     // Dedupe only on equal UPI ref (an app and a bank statement can both carry a payment); timed copies sort first and win.
     // Same-minute repeats without a shared ref are real payments (P3).
     var seen = {};
-    var out = txns.filter((t) => t.dir === 'out' && t.date)
+    var out = txns.filter((t) => t.dir === 'out' && t.date && !t.invest) // investments aren't spending
       .sort((a, b) => (a.hour === null) - (b.hour === null))
       .filter((t) => !t.ref || (!seen[t.ref] && (seen[t.ref] = 1)))
       .sort((a, b) => a.date - b.date);
@@ -634,15 +819,15 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
       year,
       count: n,
       total: sum(out),
-      topSpend: top && { name: biz.length ? top.name : firstName(top.name), amt: top.amt, count: top.count, kind: top.kind, person: !biz.length, known: !!biz.length && BRAND_NAMES.has(top.name) },
+      topSpend: top && { name: biz.length ? top.name : firstName(top.name), amt: top.amt, count: top.count, kind: top.kind, person: !biz.length, known: !!biz.length && !!top.brand },
       topPerson: friend && { name: firstName(friend.name), amt: friend.amt, count: friend.count },
       peakHour: timed.length ? hourly.indexOf(Math.max(...hourly)) : null,
       hourly,
       late: { amt: sum(late), count: late.length, food: sum(late.filter((t) => t.kind === 'food')), quick: sum(late.filter((t) => t.kind === 'quick')) },
-      biggest: big && { name: big.name, amount: big.amount, date: big.date, known: BRAND_NAMES.has(big.name) }, // known: from the brand map
+      biggest: big && { name: big.name, amount: big.amount, date: big.date, known: !!big.brand }, // known: a brand pattern matched
       // known: the name is from the brand map; person: a person's first name. Card 1 names only these two.
       first: { hour: out[0].hour, min: out[0].hour === null ? null : out[0].date.getMinutes(), name: unnamed(out[0]) ? null : shown(out[0]),
-        known: !unnamed(out[0]) && BRAND_NAMES.has(out[0].name), person: isPerson(out[0]) },
+        known: !unnamed(out[0]) && !!out[0].brand, person: isPerson(out[0]) },
       weekday: out.reduce((w, t) => (w[t.date.getDay()]++, w), Array(7).fill(0)), // 0 = Sunday
       kinds: out.reduce((k, t) => (k[t.kind || (isPerson(t) ? 'person' : 'other')]++, k),
         { food: 0, quick: 0, shop: 0, ride: 0, travel: 0, sub: 0, bill: 0, rent: 0, person: 0, other: 0 }),
