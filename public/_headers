@@ -3,7 +3,7 @@
 # rules with a comma, so set each header in one rule only. HTML and wrapped.js revalidate on every visit
 # (max-age=0, must-revalidate), so a deploy shows up at once.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-fpC49knw8gOiFtPXv8cT42x10el0oo0A/E59kPWm93s='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-fpC49knw8gOiFtPXv8cT42x10el0oo0A/E59kPWm93s='; style-src 'sha256-UEcNtwOUUgh6QyjwZPy7MjNMjE7f27EOslwf+sAoIPA='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()

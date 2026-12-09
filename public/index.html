@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fpC49knw8gOiFtPXv8cT42x10el0oo0A/E59kPWm93s='; style-src 'sha256-o4TE6GIk2ouDPQTCt1UvX815TFnsjccRgZOqs5ZInWo='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fpC49knw8gOiFtPXv8cT42x10el0oo0A/E59kPWm93s='; style-src 'sha256-UEcNtwOUUgh6QyjwZPy7MjNMjE7f27EOslwf+sAoIPA='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -60,6 +60,7 @@ h1{font:400 36px/42px var(--fy);margin:16px 0 12px}
 .checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .checks li{display:flex;gap:10px;align-items:flex-start;line-height:24px}
 .checks .i{color:var(--haldi)}
+.zone-links{display:grid;justify-items:start}
 .zone-txt{display:flex;gap:16px;align-items:center}
 .zone-txt .i{color:var(--haldi)}
 .zone-txt b{display:block;font:800 18px/26px var(--fm)}
@@ -261,7 +262,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
 <div class="hero">
 <div>
   <h1>Where did all your paisa go in 2026?</h1>
-  <p class="lead">Your spending horoscope. Add your UPI statement and get your year as story cards.</p>
+  <p class="lead">Turn your UPI statement into a free spending horoscope.</p>
   <noscript><p class="lead"><b>This page needs JavaScript to read your statement on your device.</b></p></noscript>
   <div class="panel" id="panel">
     <div class="state" data-state="pick">
@@ -269,12 +270,14 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
         <h2 class="panel-title" tabindex="-1"><span class="ph">Your statement never leaves this phone</span><span class="dk">Your statement never leaves this computer</span></h2></div>
       <ul class="checks">
         <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Read inside this page, never uploaded</li>
-        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>No sign-up, no cookies, no tracking</li>
+        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>No account. Close the tab and it’s all gone.</li>
         <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span class="ph">Works in airplane mode. Try it.</span><span class="dk">Works with Wi-Fi off. Try it.</span></li>
+        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><a href="https://github.com/VallabhSG/kharcha-kundli" target="_blank" rel="noopener noreferrer">Read the exact code this site runs</a></li>
       </ul>
       <div class="zone">
         <div class="zone-txt dk"><svg class="i" width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 9l5 5 5-5M4 15v5h16v-5"/></svg><p><b>Drop your statement here</b><span class="small">PDF, CSV or Excel. Locked PDFs are fine.</span></p></div>
         <label class="btn primary" for="f1"><span class="ph">Choose my statement</span><span class="dk">Choose a file</span></label><input id="f1" class="vh" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+        <div class="zone-links"><a class="link" href="?demo">Or see a sample deck first</a><a class="link" href="#find">Don’t have your statement yet? Here’s how to get it.</a></div>
         <p class="small">Works with PhonePe, Google Pay, Paytm or your bank’s PDF.</p>
         <p class="small ph">PDF, CSV or Excel file. Locked PDFs are fine, you’ll be asked for the password.</p>
       </div>
