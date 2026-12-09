@@ -162,7 +162,6 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/tribe\s*stays?/i, 'Tribe Stays', 'rent'],
     [/\buniliv\b/i, 'Uniliv', 'rent'],
     [/hello\s*world\s*(?:co-?living|living|stays?)/i, 'Hello World', 'rent'],
-    [/\bcred\b(?![\s._-]*r(?:e|\b))|dreamplug/i, 'CRED', 'bill'], // card bills; a bank-cut "CRED REN" is RentPay, left to the VPA
     // food and quick commerce
     [/(?:swiggy\s*)?instamart/i, 'Swiggy Instamart', 'quick'],
     [/swiggy|\bbundl\b/i, 'Swiggy', 'food'], // "Bundla" is a surname
@@ -305,7 +304,6 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/torrent\s*power/i, 'Torrent Power', 'bill'],
     [/delhi\s*jal\s*board/i, 'Delhi Jal Board', 'bill'],
     [/property\s*tax/i, 'Property Tax', 'bill'],
-    [/sbi\s*card/i, 'SBI Card', 'bill'],
     [/netflix/i, 'Netflix', 'sub'],
     [/spotify/i, 'Spotify', 'sub'],
     [/(?:jio\s*|disney\s*\+?\s*)?hotstar|novi\s*digital|jio\s*star|jio\s*cinema|viacom\s*18/i, 'JioHotstar', 'sub'], // before Jio
@@ -519,7 +517,12 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     var name = c >= 0 ? f[Math.max(r, c) + 1] : r === 0 ? '' : f[0], raw = name || '';
     if (!name || /@|\d/.test(name) || /^[a-z0-9._-]+$/.test(name) || /^(NA|UPI)$/i.test(name)) name = '';
     // The brand comes from the name, else from the start of the VPA (banks cut names short; "rahul.ola@" isn't Ola).
-    var vpa = (f.find((x) => x.includes('@')) || '').replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
+    // "…@aubank.in", "…@gmail.com", "…@sbi.co.in" is statement-header text (a bank or customer email), not the payee's VPA (Q15).
+    // An email needs a TLD and a word end: "swiggy@ybl.INR", "@ybl.Collect", "@okhdfcbank.Ref" and "<acct>@<ifsc>.ifsc.npci" are
+    // VPAs with text glued on (Q16). A consumer mail domain is never a handle, even glued ("@GMAIL.COMBASSI"). Judged on the
+    // unbroken text around the "@", since the joined field also glues on amounts.
+    var fv = f.find((x) => x.includes('@')) || '', email = /@[a-z0-9-]+\.(?:com|co|in|net|org|bank)\b|@(?:gmail|yahoo|hotmail|outlook|rediffmail)\./i.test((/\S*@\S*/.exec(fv) || [''])[0]);
+    var vpa = email ? '' : fv.replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
     // A sensitive word in the VPA hides the payee and blocks a brand too ("OLA FINANCIAL" + "olafinancialse@", "JIO" + "jiofinance@").
     // Digits go before the word lists, so "rahul11@" isn't a fantasy app; DIGIT_SENS reads the raw text. A name blanked for its
     // digits ("DREAM11", "APOLLO PHARMACY 24X7") is still checked, and can still be a brand ("ZEE5", "D2H").
@@ -702,6 +705,113 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     '\\bullu\\b',
     // alcohol ("Coffee Bar", "Juice Bar" are food)
     '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b', 'tavern', 'madhushala', 'hipbar', 'living\\s*liquidz', '\\btonique\\b',
+    // R6 (formats.md §12): lenders, loan apps, BNPL, chit funds, microfinance
+    'stash\\s*fin|akara\\s*capital',
+    '\\bfreo\\b|money\\s*tap',
+    'si\\s*creva|\\bring\\s*(?:by\\s*kissht|app|credit|pay)\\b',
+    'true\\s*balance|balance\\s*hero',
+    'branch\\s*(?:international|personal\\s*loan|loan\\s*app)',
+    'loan\\s*tap',
+    '\\bpost\\s*pe\\b',
+    '\\baxio\\b|cap(?:ital)?\\s*float',
+    'snap\\s*mint',
+    '\\bshop\\s*se\\b',
+    '\\bolyv\\b|smart\\s*coin',
+    'rupee\\s*redee',
+    'krazy\\s*bee',
+    'pocketly',
+    'flexi\\s*loans?',
+    '\\bin\\s*cred\\b',
+    '\\bprefr\\b',
+    'piramal\\s*capital',
+    'rupeek',
+    'chit\\s*funds?|\\bchits?\\s*(?:pvt|private|ltd|limited|india)\\b',
+    'micro\\s*financ|spandana\\s*sphoorty|\\bmfi\\b',
+    'mobikwik\\s*zip|\\bzip\\s*pay\\s*later',
+    'fintech',
+    // credit card bills, every one (policy d, 2026-12-09): issuers, and CRED (card bills; its RentPay stays rent)
+    'scapia',
+    'american\\s*express|\\bamex\\b',
+    'sbi\\s*cards?\\b',
+    '\\bcred\\b(?![\\s._-]*r(?:e|\\b))|dreamplug',
+    // R6: real-money gaming, offshore betting, lotteries, satta (digit forms reach DIGIT_SENS by themselves)
+    'howzat',
+    'sports\\s*baazi|balle\\s*baazi',
+    'adda\\s*52|pocket\\s*52',
+    'get\\s*mega\\b',
+    'junglee\\s*games?',
+    'dafa\\s*bet|mostbet|melbet|22\\s*bet|fun\\s*88|10\\s*cric|jeet\\s*win\\b|raja\\s*bets?\\b|lotus\\s*365|laser\\s*247|betbhai|betfair',
+    'mahadev\\s*(?:book|online\\s*book|app)\\b|reddy\\s*anna\\s*(?:book|club|exch|presto)',
+    'lotter(?:y|ies)', // "Lotto" is a shoe brand
+    'satta\\s*matka|matka\\s*(?:result|king|bazar)',
+    // R6: diagnostics and imaging
+    'neuberg',
+    'pathkind',
+    '\\bmedall\\b',
+    '\\bscans\\b|\\bmri\\b|x-?\\s*ray|ultrasound|sonograph|imaging\\s*(?:centre|center)|mahajan\\s*imaging',
+    'accuris',
+    'krsnaa',
+    'sugar\\s*\\.?\\s*fit',
+    'pathcare',
+    // R6: hospital chains by brand alone (names that are also given names only with a hospital word)
+    'yashoda\\s*(?:hosp|health|super|medic|care)',
+    'sir\\s*ganga\\s*ram',
+    'kokilaben\\s*(?:dhirubhai|ambani|hosp)',
+    'jaslok',
+    'lilavati\\s*(?:hosp|kirtilal|medical)',
+    'breach\\s*candy',
+    'ruby\\s*hall',
+    'wockhardt',
+    'sakra\\s*world',
+    'gleneagles',
+    'kauvery\\s*(?:hosp|medical|health)',
+    '\\bmiot\\b',
+    'moolchand\\s*(?:hosp|medcity|kharaiti|health)',
+    '\\bblk[\\s-]*max\\b|blk\\s*super',
+    'nanavati\\s*(?:max|super|hosp)',
+    'asian\\s*heart',
+    'shalby',
+    '\\bhcg\\b',
+    'tata\\s*memorial',
+    // R6: specialties, clinics, platforms
+    'oncolog|cardiac|cardiolog|cardio\\s*(?:care|clinic|centre|center|hosp|vascular|thoracic)|gyn(?:a?e)?c|obstet|p(?:a)?ediatric|nephro|dialysis|urolog|androlog|sexolog|dermato|net(?:h)?ralaya|nethra\\s*(?:hosp|eye|care|clinic)|physio|homo?eopath|(?<!patanjali\\s*)ayurved|\\bivf\\b|fertility|maternity|\\bdentist',
+    'milann|ferty\\s*9',
+    'kaya\\s*(?:skin|clinic|ltd|limited)|oliva\\s*(?:skin|clinic|ltd)',
+    '\\bvlcc\\b',
+    'pristyn',
+    'lybrate|docs\\s*app|eka\\s*care|hexa\\s*health',
+    // a payee name that is "Dr" plus a 2-3-word name (policy a): only ever tested on the extracted name, never a narration's DR marker
+    '^\\s*dr\\.?\\s+[a-z]+\\.?(?:\\s+[a-z]+\\.?){1,2}\\s*$',
+    // R6: mental, sexual and fertility health
+    '\\bamaha\\b|inner\\s*hour',
+    'mind\\s*peers|\\bwysa\\b|your\\s*dost|lissun|better\\s*lyf|manastha|talk\\s*to\\s*angel|hope\\s*qure',
+    'counsel+(?:ing|or)|rehab|de-?\\s*addiction|nasha\\s*mukti',
+    '\\ballo\\s*(?:health|care|clinic)\\b|allohealth',
+    'bold\\s*care|man\\s*matters|be\\s*bodywise|mosaic\\s*wellness',
+    'mars\\s*by\\s*ghc|\\bghc\\s*innovation',
+    'gynoveda',
+    '\\bmisters\\b',
+    '\\btraya\\b',
+    // R6: pharmacies
+    'medkart',
+    '\\bdawai\\b|dawakhana|\\bdawaa?\\s*(?:dost|ghar|khana|dukan)\\b|\\bdava(?:a|i)?\\b', // "Dawa" alone is a Sherpa, Bhutia, Tibetan, Ladakhi name
+    'aushadh',
+    'noble\\s*plus',
+    'sasta\\s*sundar',
+    '\\bdrugs?\\b|druggist',
+    // R6: insurers and brokers
+    '\\b(?:hdfc|sbi|max|kotak|axis\\s*max|pnb\\s*met|aegon|bandhan|ageas\\s*federal|edelweiss|bharti\\s*axa|aviva|exide|future\\s*generali|shriram|star\\s*union|indiafirst|pramerica|sahara|canara\\s*hsbc|aditya\\s*birla\\s*sun)\\s*life\\b|tata\\s*aia|icici\\s*pru|prudential|\\bmetlife\\b',
+    'bharti\\s*axa|reliance\\s*general|sbi\\s*general|generali|royal\\s*sundaram|chola(?:mandalam)?\\s*ms|\\bzuno\\b|kotak\\s*general|sompo|iffco\\s*tokio|liberty\\s*general|magma\\s*hdi',
+    'coverfox|turtlemint|onsurity',
+    // R6: dating, and matrimony like dating (policy c)
+    'okcupid|grindr|\\bbadoo\\b|dil\\s*mil\\b|\\bfrnd\\b',
+    'shaadi\\s*\\.?\\s*com|matrimony|jeevan\\s*sathi',
+    // R6: adult
+    '\\baltt\\b|alt\\s*balaji|onlyfans',
+    // R6: state liquor retailers, breweries
+    'tasmac|\\bbevco\\b|\\bksbcl?\\b|\\bapsbcl\\b|\\bt[gs]bcl\\b|beverages?\\s*corp',
+    'brew\\s*(?:ery|eries|pub)|brewing\\s*(?:co\\b|company)|\\btoit\\b|bira\\s*91',
+    '\\bdaru\\s*(?:shop|store|wala|bhatti|dukan|house)\\b', // "daru" alone is a Parsi surname and a place ("Daru Forest Range")
     // generic (Q5): "Superspeciality"/"Multispeciality" hospitals, fantasy apps named <word>11
     'speciali', '[a-z]11\\b', '(?:multi|super)[\\s-]*specia(?!ls?\\b)', // but "Super Special Biryani", "Specials Mart" are shops
   ];

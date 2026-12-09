@@ -660,7 +660,8 @@ test('acronym brands map to their canonical spelling and are never read as peopl
     'BHARAT PETROLEUM CORPORATION', 'Hindustan Petroleum', 'INDIAN OIL CORPORATION', 'BANGALORE ELECTRICITY SUPPLY COMPANY',
     'MSEDCL', 'BSES RAJDHANI POWER', 'SBI CARDS AND PAYMENT SERVICES', 'JIO MART', 'BOOKMYSHOW',
     'ORAVEL STAYS PRIVATE LIMITED', 'KFC'].map(row)]);
-  assert.deepStrictEqual(t.map((x) => x.name), ['IRCTC', 'BPCL', 'HPCL', 'IOCL', 'BESCOM', 'MSEDCL', 'BSES', 'SBI Card',
+  // card bills are hidden, not a named bill (E1r policy d): SBI Cards keeps its own name and never shows
+  assert.deepStrictEqual(t.map((x) => x.name), ['IRCTC', 'BPCL', 'HPCL', 'IOCL', 'BESCOM', 'MSEDCL', 'BSES', 'SBI CARDS AND PAYMENT SERVICES',
     'JioMart', 'BookMyShow', 'OYO', 'KFC']);
   const st = buildStats(t);
   assert.deepStrictEqual([st.people, st.topPerson, st.topSpend.person], [0, null, false]);
@@ -1164,7 +1165,7 @@ test('E1o: R5 mislabel fixes, new brands by brand or legal name, and look-alikes
   const sbi = parseLines(['3 Apr 2026 3 Apr 2026 TO TRANSFER- 25,000.00 9,000.00', 'UPI/DR/612345679381/CRED REN/YESB/cred.rentpay@axis/Pay-',
     '4 Apr 2026 4 Apr 2026 TO TRANSFER- 2,000.00 7,000.00', 'UPI/DR/612345679382/CRED CLU/YESB/cred.club@axis/Pay-',
     '5 Apr 2026 5 Apr 2026 TO TRANSFER- 799.00 6,201.00', 'UPI/DR/612345679383/ACT FIBE/YESB/x@ybl/Pay-']); // not the loan app Fibe
-  assert.deepStrictEqual(sbi.map((t) => [t.name, t.kind]), [['RentPay', 'rent'], ['CRED', 'bill'], ['ACT Fibernet', 'bill']]);
+  assert.deepStrictEqual(sbi.map((t) => [t.name, t.kind]), [['RentPay', 'rent'], ['CRED CLU', null], ['ACT Fibernet', 'bill']]); // CRED card bills hidden (E1r policy d)
   const look = ['Eternal Jewellers', 'Delicious Cakes', 'Chai Adda', 'Gaana Bajana Band', 'Westside Motors', 'Amul Patel', 'Airtel Payments Bank', 'Super Subway Mobiles'];
   assert.deepStrictEqual(ppRows(...look.map((n) => [n])).map((t) => t.name), look);
 });
@@ -1409,6 +1410,85 @@ test('Q14: badge edges QA\'s mutations found: Early Bird at exactly 15%, the 4 A
   const pairC = [...times(24, (i) => tx(`2026-${(i >> 2) + 1}-${(i % 4) * 7 + 1} 12:0`, (i >> 2) === 2 ? 400 : 200, 'Krishna Stores')),
     ...FOLKS.map((n, i) => tx(day(i * 7 + 3, 18), 60, n))];
   assert.deepStrictEqual([pairA, pairB, pairC].map((t) => badgeIds(buildStats(t))), [['early-bird', 'night-owl'], ['streak:1', 'delivery-detox'], ['big-month', 'wide-circle']]);
+});
+
+// E1r (R6, formats.md §12): one app row per payee; hidden means no name on any card
+const r6Hidden = (n) => q11(n)[0] === null;
+const r6HiddenName = (name) => !!name && buildStats([tx('2026-01-01 10:00', 100, name)]).first.name === null;
+test('E1r R6: lenders, BNPL, credit cards and chit funds are hidden', () => {
+  for (const n of ['Stashfin', 'Akara Capital Advisors', 'Freo', 'MoneyTap', 'Ring by Kissht', 'Si Creva Capital', 'TrueBalance', 'Balancehero India', 'Branch International',
+    'LoanTap', 'PostPe', 'Axio', 'Capital Float', 'Snapmint', 'ShopSe', 'Olyv', 'SmartCoin', 'RupeeRedee', 'Krazybee Services', 'Pocketly', 'FlexiLoans', 'InCred', 'Prefr',
+    'Piramal Capital', 'Rupeek', 'Margadarsi Chit Funds', 'Shriram Chits Pvt Ltd', 'Spandana Sphoorty', 'Satin Microfinance', 'Scapia', 'American Express', 'Amex',
+    'MobiKwik Zip', 'Upwards Fintech']) assert.ok(r6Hidden(n), n);
+});
+
+test('E1r R6: gaming, betting, lotteries and satta are hidden', () => {
+  for (const n of ['Howzat', 'SportsBaazi', 'BalleBaazi', 'Adda52', 'Pocket52', 'GetMega', 'Junglee Games', 'Dafabet', 'Mostbet', 'Melbet', '22Bet', 'Fun88', '10Cric',
+    'JeetWin', 'Raja Bets', 'Lotus365', 'Laser247', 'BetBhai', 'Betfair', 'Mahadev Book', 'Reddy Anna Book', 'Kerala Lottery', 'Satta Matka']) assert.ok(r6Hidden(n), n);
+});
+
+test('E1r R6: diagnostics, hospitals, specialties, clinics and health platforms are hidden', () => {
+  for (const n of ['Neuberg', 'Pathkind', 'Medall', 'Aarthi Scans', 'City MRI Centre', 'Mahajan Imaging', 'Sterling Accuris', 'Krsnaa', 'Sugar.fit', 'Pathcare',
+    'Yashoda Hospitals', 'Sir Ganga Ram', 'Kokilaben Dhirubhai Ambani', 'Jaslok', 'Lilavati Hospital', 'Breach Candy', 'Ruby Hall', 'Wockhardt', 'Sakra World', 'Gleneagles Global',
+    'Kauvery Medical', 'MIOT International', 'Moolchand Medcity', 'BLK Max', 'Nanavati Max', 'Asian Heart Institute', 'Shalby', 'HCG', 'Tata Memorial', 'City Oncology Centre',
+    'Sai Cardiac Care', 'Mother Gynaec', 'Kidz Paediatrics', 'Nephro Plus', 'Apex Dialysis', 'Shree Urology', 'Sexology Centre', 'Skin Dermatology', 'Shankar Nethralaya',
+    'Nethra Eye Care', 'Active Physio', 'Sai Homoeopathy', 'Kerala Ayurveda', 'Nova IVF', 'Indira Fertility', 'Cloud Maternity', 'Smile Dentist', 'Milann', 'Ferty9',
+    'Kaya Skin Clinic', 'Oliva Skin', 'Pristyn Care', 'Lybrate', 'DocsApp', 'Eka Care', 'HexaHealth',
+    'Amaha', 'InnerHour', 'MindPeers', 'Wysa', 'YourDOST', 'Lissun', 'BetterLYF', 'Manastha', 'TalktoAngel', 'HopeQure', 'Hope Counselling', 'Sai Rehab', 'Nasha Mukti Kendra',
+    'Allo Health', 'Bold Care', 'Man Matters', 'Be Bodywise', 'Mosaic Wellness', 'Mars by GHC', 'Gynoveda', 'Misters', 'Traya',
+    'Medkart', 'Dawaa Dost', 'Sai Dawakhana', 'Jan Aushadhi Kendra', 'Noble Plus', 'SastaSundar', 'City Drugs', 'Ramesh Druggist']) assert.ok(r6Hidden(n), n);
+});
+
+test('E1r R6: insurers, dating, matrimony, adult and liquor are hidden', () => {
+  for (const n of ['SBI Life', 'HDFC Life', 'Max Life', 'Tata AIA', 'ICICI Pru', 'PNB MetLife', 'Bharti AXA', 'Reliance General', 'Royal Sundaram', 'Cholamandalam MS', 'Zuno',
+    'Iffco Tokio', 'Coverfox', 'Turtlemint', 'Onsurity', 'OkCupid', 'Grindr', 'Badoo', 'Dil Mil', 'FRND', 'Shaadi.com', 'BharatMatrimony', 'Jeevansathi', 'ALTT', 'ALT Balaji',
+    'OnlyFans', 'TASMAC', 'BEVCO', 'KSBCL', 'APSBCL', 'TGBCL', 'Kerala State Beverages Corp', 'Toit Brewpub', 'Bira 91', 'Windmills Brewery']) assert.ok(r6Hidden(n), n);
+});
+
+test('E1r R6: people and look-alikes the anchored forms must leave alone', () => {
+  for (const n of ['Yashoda Sharma', 'Lilavati Patel', 'Moolchand Jain', 'Kokilaben Patel', 'Spandana Reddy', 'Kaya Mehta', 'Nethra Kumar', 'Jeet Winston', 'Mahadev Prasad',
+    'Anna Reddy', 'Nanavati Desai', 'Vivekanand Mahadevappa Banale', 'Range Forest Officer Daru Forest Range', 'Rustom Daru', 'Ring Road Dhaba', 'Kauvery Silks', 'Chit Chat Cafe', 'Matka Kulfi', 'Satta Bazar Stores', 'Junglee Pizza', 'Allo Allo Cafe', 'Dawat Restaurant',
+    'Milan Sweets', 'Brewing Beans Coffee', 'Mega Mart', 'Shaadi Decorators', 'Kaya Kalp Stores', 'Raja Betala']) assert.ok(!r6Hidden(n), n);
+  // bank rows: the brand words in the VPA count, and "ring"/"branch" in ordinary VPAs don't
+  const t = parseLines(pnbRows([['YASHODA HO', 'yashodahospitals@icici', 900], ['NA', 'stashfin@axis', 800], ['NA', 'allohealth@ybl', 700], ['NA', 'adda52@paytm', 600],
+    ['NA', 'tasmac@sbi', 500], ['YASHODA S', 'yashoda.sharma@okaxis', 400], ['RING ROAD DHABA', 'ringroaddhaba@ybl', 300], ['NA', 'branchoffice.canteen@ybl', 200]]));
+  assert.deepStrictEqual(t.map((x) => !!x.sensitive || r6HiddenName(x.name)), [true, true, true, true, true, false, false, false]);
+});
+
+test('E1r policy defaults: "Dr" plus a name is health (never the bank DR marker); VLCC; matrimony; every credit card bill hidden', () => {
+  for (const n of ['Dr Meena Sharma', 'Dr. Ramesh Kumar', 'Dr. R. K. Sharma', 'VLCC', 'VLCC Wellness', 'BharatMatrimony', 'SBI Card', 'SBI Cards and Payment Services', 'CRED Club'])
+    assert.ok(r6Hidden(n), n);
+  for (const n of ['DR ENTERPRISES', 'Dr Bakers', 'Meena Sharma']) assert.ok(!r6Hidden(n), n);
+  const sbiCard = ppRows(['SBI Card', 500]);
+  assert.deepStrictEqual([sbiCard[0].brand, buildStats(sbiCard).first.known], [undefined, false]);
+  // bank rows: "UPI/DR/<rrn>/MEENA SHARMA" is a debit to a person; a payee field "DR MEENA SHARMA" is a doctor
+  const b = parseLines(pnbRows([['MEENA SHARMA', 'meena.s@okaxis', 300], ['DR MEENA SHARMA', 'drmeena@okaxis', 200]]));
+  assert.deepStrictEqual(b.map((x) => buildStats([x]).first.name), ['MEENA', null]);
+  // CRED RentPay is still rent, not a card bill
+  assert.deepStrictEqual(ppRows(['CRED RentPay', 25000]).map((x) => [x.name, x.kind]), [['RentPay', 'rent']]);
+});
+
+test('E1r Q15: statement-header text with an "@" (a bank or customer email) is never read as the payee\'s VPA', () => {
+  const t = parseLines(pnbRows([['RAMESH K', 'grievance.loans@axisbank.com Registered office', 300], ['SURESH P', 'swiggycare@swiggy.in Reg. office address', 200],
+    ['NA', 'swiggy@icici-----PageTotalCredit:', 100], ['NA', 'swiggy@icici Ref.No 12', 90], ['CHINESE POINT', 'gpay-12345678@okbiz 11/10/25 20.00 Ref.No', 80]]));
+  assert.deepStrictEqual(t.map((x) => [x.name, !!x.sensitive]), [['RAMESH K', false], ['SURESH P', false], ['Swiggy', false], ['Swiggy', false], ['CHINESE POINT', false]]);
+  assert.strictEqual(t[4].merchant, true); // a real @okbiz handle followed by amounts is still read
+});
+
+test('Q16: a VPA followed by glued text keeps its VPA; only a real email domain (a TLD and a word end) makes it header text', () => {
+  const t = parseLines(pnbRows([['NA', 'swiggy@okhdfcbank.Ref', 900], ['NA', 'swiggy@ybl.Payment', 800], ['RAMESH', 'dream11@ybl.UPI', 700], ['RAMESH', 'dream11@okhdfcbank.Ref', 650],
+    ['NA', 'swiggy@ybl.INR', 600], ['NA', 'swiggy@ybl.Info', 500], ['NA', 'swiggy@ybl.Collect', 400], ['NA', 'swiggy@HDFC0000726.ifsc.npci', 300],
+    ['RAMESH K', 'care.loans@aubank.in Reg', 200], ['SURESH P', 'swiggy.help@gmail.com', 100], ['MOHAN R', 'swiggy.care@sbi.co.in', 90],
+    ['GITA S', 'swiggy.fan@GMAIL.COMBASSI PATHANA', 80]])); // a customer's email glued to the next header word
+  assert.deepStrictEqual(t.map((x) => [x.name, !!x.sensitive]), [['Swiggy', false], ['Swiggy', false], ['RAMESH', true], ['RAMESH', true], ['Swiggy', false], ['Swiggy', false],
+    ['Swiggy', false], ['Swiggy', false], ['RAMESH K', false], ['SURESH P', false], ['MOHAN R', false], ['GITA S', false]]);
+});
+
+test('Q16: Dawa is a name, Cardio Gym and Brew House cafés are not health or liquor, Lotto and Patanjali are shops', () => {
+  for (const n of ['Dawa Sherpa', 'Pasang Dawa', 'Cardio Gym', 'The Cardio Zone', 'Cardio Point Fitness', 'Coffee Brew House', 'The Brew House', 'Lotto Sports', 'Lotto Showroom',
+    'Patanjali Ayurved', 'Patanjali Ayurved Ltd']) assert.ok(!r6Hidden(n), n);
+  for (const n of ['Dawa Ghar', 'Dawa Khana', 'Dawa Dukan', 'Dawaa Dost', 'Sai Dawakhana', 'Sasti Dawai', 'Sai Cardiac Care', 'Heart Cardiology Centre', 'Cardio Care Clinic',
+    'Toit Brewpub', 'Windmills Brewery', 'Arbor Brewing Company', 'Kerala Ayurveda', 'Kerala Lottery']) assert.ok(r6Hidden(n), n);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
