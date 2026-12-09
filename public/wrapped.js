@@ -384,7 +384,13 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // Each phrase is removed before the sensitive check, so it excuses only itself: "Curefit Pharmacy" stays hidden (Q13).
   var BRAND_SAFE = /curefit(?:[\s.]*health(?:\s*care)?)?|cult\.?\s*fit\b|mebigo\s*labs|idisha\s*info\s*labs|\bact\s*fibe(?:r\w*)?/gi; // "ACT FIBE(rnet)" isn't the loan app Fibe
   var hot = (name) => sens({ name: name.replace(BRAND_SAFE, ' ') });
-  var named = (name) => BRANDS.some((b) => b[0].test(name)); // a brand somewhere in the name
+  // A brand word inside a name says business ("CREDPAYSWIGGY", "Sharma Chai Point"), except one whole word in a person-shaped
+  // name (2-3 words, letters only): "Ramesh Ola" is a person, and Ola a surname (Q14).
+  var named = (name) => BRANDS.some((b) => {
+    var m = b[0].exec(name); if (!m) return false;
+    var a = m.index, z = a + m[0].length, whole = (!a || /\s/.test(name[a - 1])) && (z === name.length || /\s/.test(name[z]));
+    return !(whole && /^[a-z]+$/i.test(m[0]) && /^[a-z]+(?:\s+[a-z]+){1,2}$/i.test(name.trim()));
+  });
   var LEAD = /^(?:(?:m\/s|mr|mrs|ms|shri|sri|the|www|[a-z]\d{3})\b\.?\s*)+/i; // also "www", and outlet codes like "K040 KFC"
   var starts = (b, s) => { var m = b[0].exec(s); return m && m.index === 0; };
   var brandOf = (name) => {
@@ -510,21 +516,25 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     if (FAILED.test(lines[0]) || /\bREV\b/i.test(lines[0]) || f.some((x) => /^REV$/i.test(x))) { row.voided = ref; return row; }
     // Name by layout: after a DR/CR/P2A/P2M code next to the rrn (SBI, PNB, Canara, Axis, Union); none when the rrn leads
     // (Bank of Baroda, older ICICI); else the first field (HDFC, Kotak, ICICI 2025 H2+). Never a VPA or an account fragment.
-    var name = c >= 0 ? f[Math.max(r, c) + 1] : r === 0 ? '' : f[0];
+    var name = c >= 0 ? f[Math.max(r, c) + 1] : r === 0 ? '' : f[0], raw = name || '';
     if (!name || /@|\d/.test(name) || /^[a-z0-9._-]+$/.test(name) || /^(NA|UPI)$/i.test(name)) name = '';
     // The brand comes from the name, else from the start of the VPA (banks cut names short; "rahul.ola@" isn't Ola).
     var vpa = (f.find((x) => x.includes('@')) || '').replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
     // A sensitive word in the VPA hides the payee and blocks a brand too ("OLA FINANCIAL" + "olafinancialse@", "JIO" + "jiofinance@").
-    var hotVpa = !!local && SENSITIVE.test(local.replace(BRAND_SAFE, ' ').replace(/\d+/g, ' ')); // digits go first, so "rahul11@" isn't a fantasy app
-    var brand = hotVpa || (name && hot(name)) ? null : brandOf(name) || (vpa && BRANDS.find((b) => starts(b, local))) || null;
-    var invest = INVEST.test(name + ' ' + local);
+    // Digits go before the word lists, so "rahul11@" isn't a fantasy app; DIGIT_SENS reads the raw text. A name blanked for its
+    // digits ("DREAM11", "APOLLO PHARMACY 24X7") is still checked, and can still be a brand ("ZEE5", "D2H").
+    var digitless = (x) => x.replace(BRAND_SAFE, ' ').replace(/\d+/g, ' ');
+    var hotVpa = !!local && (DIGIT_SENS.test(local) || SENSITIVE.test(digitless(local)));
+    var hotRaw = !name && !!raw && (DIGIT_SENS.test(raw) || sens({ name: digitless(raw) }));
+    var brand = hotVpa || hotRaw || (name && hot(name)) ? null : brandOf(name || raw) || (vpa && BRANDS.find((b) => starts(b, local))) || null;
+    var invest = INVEST.test(raw + ' ' + local);
     if (brand) { name = brand[1]; kind = brand[2]; }
     else kind = hint(name) || (local && (VPA_HINTS.find((h) => h[0].test(local.toLowerCase())) || [])[1]) || null;
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
     if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa) || VPA_BIZ.test(local.toLowerCase())) row.t.merchant = true; // a business even when its name looks like a person's
     if (brand) row.t.brand = true;
     if (!brand && name && named(name)) row.t.merchant = true;
-    if (hotVpa) row.t.sensitive = true; // banks cut names short ("APOLLO P"); the VPA keeps the word
+    if (hotVpa || hotRaw) row.t.sensitive = true; // banks cut names short ("APOLLO P"); the VPA keeps the word
     if (invest) row.t.invest = true;
     row.cut = brand ? 0 : (name || '').length;
     return row;
@@ -667,13 +677,13 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   // Spotlight exclusion (docs/wraps.md §6.4): health, insurance, loans, gambling, dating and alcohol never reach a card.
   // ponytail: a starting list; tune it on real statements. Word edges keep "Hospitality", "Premium", "Better", "Republic" safe.
   // ponytail: brand and word lists (Q4). A business named like one of these ("Health Club Gym") is hidden too, never shown.
-  var SENSITIVE = new RegExp([
+  var SENS_TERMS = [
     // health: hospitals, clinics, diagnostics, pharmacies, health platforms and chains
-    '\\bhospitals?\\b', '\\bhosp(?!itality)', 'clinic', 'medic', 'pharm', 'chemist', 'diagnos', 'pathlab', '\\bpath(?:o|\\s*lab|\\b)', '\\blabs?\\b',
+    '\\bhospitals?\\b', 'hosp(?!itality)', 'clinic', 'medic', 'pharm', 'chemist', 'diagnos', 'pathlab', '\\bpath(?:o|\\s*lab|\\b)', '\\blabs?\\b',
     'nursing', 'dental', 'psych', 'therap', '\\bhealth(?:care)?\\b', '(?:health|medi|eye|skin|ortho|heart|cancer|neuro|mother|baby|child)\\s*care\\b',
-    '\\bcare\\s*(?:health|hospitals?|clinic|insurance)', '\\bapollo\\s*(?:h|ph|cl|di|24|[pcd]\\b)', 'fortis', '\\bmanipal\\b', '\\bmax\\s*(?:health|hosp|super)', 'medanta',
-    'narayana\\s*(?:health|hrudayalaya|hosp|multi)', '\\baster\\s*(?:dm|cmi|rv|medcity|hosp|clinic|pharm)', 'cloud\\s*nine', '\\bkims\\b', 'rainbow\\s*child',
-    'motherhood\\s*hosp', 'sankara\\s*nethra', 'aravind\\s*eye', '\\baiims\\b', 'practo', '1mg', 'netmeds', 'truemeds', 'medibuddy', 'medplus', '\\bmfine\\b',
+    '\\bcare\\s*(?:health|hospitals?|clinic|insurance)', '\\bapollo(?:\\s*(?:h|ph|cl|di|24|[pcd]\\b)|$)', 'fortis', '\\bmanipal\\b', '\\bmax\\s*(?:health|hosp|super)', 'medanta',
+    'narayana\\s*(?:heal|hrud|hosp|multi)', '\\baster\\s*(?:dm|cmi|rv|medcity|hosp|clinic|pharm)', 'cloud\\s*nine', '\\bkims\\b', 'rainbow\\s*child',
+    'motherhood\\s*hosp', 'sankara\\s*nethra', 'aravind\\s*eye', '\\baiims\\b', 'practo', '(?:tata\\s*1?\\s*mg|\\b1\\s*mg)\\b', 'netmeds', 'truemeds', 'medibuddy', 'medplus', '\\bmfine\\b',
     'thyrocare', 'metropolis', 'redcliffe', 'healthians', '\\bagilus\\b', 'health\\s*(?:kart|ify)', 'wellness\\s*forever', 'dava\\s*india', 'frank\\s*ross',
     'generic\\s*aadhaar', 'kidney',
     // insurance
@@ -685,7 +695,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     'home\\s*credit', 'cred\\s*cash', 'paysense', '\\bdhani\\b', 'zestmoney', 'fincorp', 'muthoot', 'manappuram', '\\biifl\\b', 'tata\\s*capital', 'birla\\s*capital',
     'pay\\s*later', 'paytm\\s*postpaid', 'ola\\s*(?:money\\s*)?postpaid', '\\bone\\s*card\\b|fpl\\s*tech', '\\buni\\s*cards?\\b', 'paisa\\s*bazaar',
     // fantasy sports, betting, gambling
-    'dream11', 'my11circle', '\\bmpl\\b', 'winzo', '\\ba23\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b', 'zupee', '\\bprobo\\b', 'parimatch', 'stake\\.com', 'fairplay', '1xbet',
+    'dream11', 'my11circ', '\\bmpl\\b', 'winzo', '\\ba23(?:games|rummy)?\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b', 'zupee', '\\bprobo\\b', 'parimatch', 'stake\\.com', 'fairplay', '1xbet',
     // dating
     'tinder', '\\bbumble\\b', '\\bhinge\\b', '\\baisle\\b', 'truly\\s*madly', '\\bhappn\\b', 'quack\\s*quack',
     // adult content (master's call, R5)
@@ -694,7 +704,11 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     '\\bwines?\\b', 'liquor', '\\bbeer', 'pub\\b', '(?<!(?:coffee|juice|salad|snack|chocolate|tea|shake|sandwich|dessert|candy|milk)\\s)\\bbar\\b', 'spirits', '\\btheka\\b', 'tavern', 'madhushala', 'hipbar', 'living\\s*liquidz', '\\btonique\\b',
     // generic (Q5): "Superspeciality"/"Multispeciality" hospitals, fantasy apps named <word>11
     'speciali', '[a-z]11\\b', '(?:multi|super)[\\s-]*specia(?!ls?\\b)', // but "Super Special Biryani", "Specials Mart" are shops
-  ].join('|'), 'i');
+  ];
+  var SENSITIVE = new RegExp(SENS_TERMS.join('|'), 'i');
+  // Bank names and VPAs lose their digits before the word check ("rahul11@" isn't a fantasy app), so the terms spelled with
+  // digits (Dream11, Tata 1mg, My11Circle, bet365...) are also checked on the raw text (Q14).
+  var DIGIT_SENS = new RegExp(SENS_TERMS.filter((x) => /\d/.test(x) && x !== '[a-z]11\\b').join('|'), 'i');
   // Food words beat the weak sensitive words (health, lab, wine, bar): "Health Juice Corner" and "Lab Coffee Roasters" are food,
   // "City Health Clinic" stays hidden because "clinic" remains. A VPA flag (bank rows) also counts.
   // ponytail: word lists; a "Wine & Dine Bar" with no other cue reads as food.

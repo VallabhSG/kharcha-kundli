@@ -1366,5 +1366,50 @@ test('badges in the demos: each sample shows exactly what its own numbers earn, 
   assert.notDeepStrictEqual(SAMPLE_STATS.badges, SAMPLE_STATS_ALT.badges);
 });
 
+// Q14: PNB-style bank rows (one line each, Dr marker), balances chained from 1,00,000
+const pnbRows = (pays) => { let bal = 100000; return pays.map(([name, vpa, amt, dd = '01/04/2026'], i) => { bal -= amt;
+  return `${dd} ${amt.toFixed(2)} DR ${bal.toFixed(2)} UPI/DR/6123456794${String(i).padStart(2, '0')}/${name}/YESB/${vpa}`; }); };
+
+test('Q14: sensitive brands spelled with digits stay sensitive on bank rows (name or VPA); digit brands are still brands; "rahul11@" is still a person', () => {
+  const t = parseLines(pnbRows([['DREAM11', 'dream11@ybl', 500], ['TATA 1MG', 'tata1mg@icici', 400], ['MY11CIRC', 'x@ybl', 300], ['NA', 'my11circle@axis', 200],
+    ['BET365', 'x@ybl', 150], ['1XBET', 'x@ybl', 120], ['NA', 'a23games@axis', 110], ['APOLLO PHARMACY 24X7', 'x@ybl', 100],
+    ['ZEE5', 'x@ybl', 90], ['D2H', 'x@ybl', 80], ['RAHUL K', 'rahul11@okaxis', 70], ['MR PRAKASH', 'kamat-paytmqrk1mgylmhab@paytm', 60]]));
+  assert.deepStrictEqual(t.map((x) => !!x.sensitive), [true, true, true, true, true, true, true, true, false, false, false, false]); // "k1mgy" in a QR id isn't 1mg
+  assert.deepStrictEqual(t.slice(8).map((x) => [x.name, !!x.brand]), [['ZEE5', true], ['d2h', true], ['RAHUL K', false], ['MR PRAKASH', false]]);
+  // VPA-only and cut VPAs: banks print 12 characters, joined ("manipalhospi", "narayanaheal"); a bare "apollo@" is the health group
+  const v = parseLines(pnbRows([['NA', 'apollo@icici', 500], ['NARAYANA H', 'narayanaheal@okaxis', 400], ['NA', 'manipalhospi@okaxis', 300], ['NA', 'tatamg@icici', 200],
+    ['APOLLO TYRES', 'apollotyres@hdfcbank', 100], ['GRAND HOSPITALITY', 'grandhospitality@ybl', 90], ['NARAYANA RAO', 'narayana.rao@okaxis', 80]]));
+  assert.deepStrictEqual(v.map((x) => !!x.sensitive), [true, true, true, true, false, false, false]);
+  // Dream11 deposits never make a Peak Season: 24 shop payments over six months, plus a big Dream11 month
+  const year = [...times(24, (i) => [`KRISHNA STORES`, 'krishnastores@ybl', 200, `${String((i % 4) * 7 + 1).padStart(2, '0')}/${String((i >> 2) + 1).padStart(2, '0')}/2026`]),
+    ...times(4, (i) => ['DREAM11', 'dream11@ybl', 3000, `${String(i * 7 + 2).padStart(2, '0')}/03/2026`])];
+  assert.deepStrictEqual(buildStats(parseLines(pnbRows(year))).badges, []);
+});
+
+test('Q14: a person-shaped name ending in a brand word stays a person ("Ramesh Ola": Ola is a surname); joined or multi-word brand words still say business', () => {
+  const last = ['Ola', 'Uber', 'Jio', 'Amazon', 'Swiggy', 'Zomato', 'Airtel', 'Indigo', 'Croma', 'Decathlon'];
+  assert.deepStrictEqual(last.map((w) => q11('Ramesh ' + w)), last.map(() => ['Ramesh', false, true]));
+  assert.deepStrictEqual(q11('Priya Kumari Ola'), ['Priya', false, true]);
+  for (const n of ['CREDPAYSWIGGY', 'Sharma Chai Point', 'New Star Bazar']) assert.strictEqual(q11(n)[2], false, n);
+  const b = buildStats(parseLines(pnbRows([['RAMESH OLA', 'ramesh@ybl', 300]]))).first;
+  assert.deepStrictEqual([b.name, b.person], ['RAMESH', true]);
+});
+
+test('Q14: badge edges QA\'s mutations found: Early Bird at exactly 15%, the 4 AM cut-off, the 20-timed-payment minimum, three adjacent orders', () => {
+  const early = (k, base) => has([...plain(base), ...times(k, (i) => tx(day(i * 9 + 4, 7), 60, 'Krishna Stores'))], 'early-bird');
+  assert.deepStrictEqual([early(6, 34), early(5, 35)], [['early-bird'], []]); // 6 of 40 is exactly 15%
+  const opener = (when) => has([tx(when, 100, 'Krishna Stores'), ...plain()], 'midnight-new-year');
+  assert.deepStrictEqual([opener('2026-1-1 3:59'), opener('2026-1-1 4:00')], [['midnight-new-year'], []]);
+  // 30 untimed bank-style payments plus 10 timed ones, all at 7 AM: too few timed payments for a share
+  const untimed = times(30, (i) => Object.assign(tx(day(i * 9), 200, 'Krishna Stores'), { hour: null }));
+  assert.deepStrictEqual(has([...untimed, ...times(10, (i) => tx(day(i * 9 + 4, 7), 60, 'Krishna Stores'))], 'early-bird'), []);
+  // adjacent pairs in the rarest-first order come out in that order
+  const pairA = [...plain(), ...times(15, (i) => tx(day(i * 9 + 4, 7), 60, 'Krishna Stores')), ...times(20, (i) => tx(day(i * 9 + 5, 23), 250, 'Swiggy', 'food'))];
+  const pairB = [...plain(), ...times(30, (i) => tx(day(11 + i, 10), 10, 'Mahalaxmi Stores')), ...times(12, (i) => tx(day(i * 7 + (i >= 6 ? 23 : 0), 20), 60, 'Swiggy', 'food'))]; // small, so January isn't a Peak Season
+  const pairC = [...times(24, (i) => tx(`2026-${(i >> 2) + 1}-${(i % 4) * 7 + 1} 12:0`, (i >> 2) === 2 ? 400 : 200, 'Krishna Stores')),
+    ...FOLKS.map((n, i) => tx(day(i * 7 + 3, 18), 60, n))];
+  assert.deepStrictEqual([pairA, pairB, pairC].map((t) => badgeIds(buildStats(t))), [['early-bird', 'night-owl'], ['streak:1', 'delivery-detox'], ['big-month', 'wide-circle']]);
+});
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
