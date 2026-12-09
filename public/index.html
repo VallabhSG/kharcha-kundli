@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-t9Nd3dXiXiL/j18Z8NEAbnDAIwZbaH2RvTJyYWcWlsQ='; style-src 'sha256-6soQmWxQdeEVWtQtDyERvDMV4UCZhhoKrQl5RO3Q7Kg='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-PtUAW7MBAFOsCSRBrc0e+SPBP2cduQ+J7P6OrHZwzK8='; style-src 'sha256-6soQmWxQdeEVWtQtDyERvDMV4UCZhhoKrQl5RO3Q7Kg='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -606,7 +606,8 @@ let theme = [K.mor, 'scallops'], owner = '';
 // copy.md "Kind labels": sentence case at the start of a line; low() for mid-sentence.
 const KIND_LABEL = {food: 'Your favourite kitchen', quick: 'Your 10-minute store', ride: 'Your daily ride', shop: 'Your favourite shop',
   sub: 'Your favourite app', bill: 'A monthly bill', travel: 'Your getaways'};
-const kindLabel = (kind, person) => person ? 'One of your people' : KIND_LABEL[kind] || 'A local favourite';
+// one: the label stands for a single payment (copy.md G12: travel and ride get a singular form)
+const kindLabel = (kind, person, one) => person ? 'One of your people' : one && {travel: 'Your getaway', ride: 'Your ride'}[kind] || KIND_LABEL[kind] || 'A local favourite';
 const low = t => t[0].toLowerCase() + t.slice(1);
 // Q5 and Q7 (CLAUDE.md, 2026-12-09): a business is named only when the brand map knows it. On card 1 a person's first name
 // is opt-in too. Cards 1, 3 and 8 let the person flip that default ("Show name" / "Hide name"), per card, in page memory only.
@@ -905,9 +906,9 @@ const CARDS = [
   }},
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
     // travel, bill and a null-kind business take the chai conversion (copy.md); any other kind (rent, or one added later) gets none.
-    const t = s.topSpend, person = !!t.person, shown = nameShown(3, s), name = shown ? nice(t.name) : kindLabel(t.kind, person), mid = shown ? name : low(name), kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
+    const t = s.topSpend, person = !!t.person, shown = nameShown(3, s), name = shown ? nice(t.name) : kindLabel(t.kind, person, t.count === 1), mid = shown ? name : low(name), kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
     const [price, unit, basis, kicker] = CONV[kind] || [Infinity], units = person || t.count < 2 ? 0 : Math.floor(t.amt / price); // a single payment gets no conversion (QA Q10-L2)
-    const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' ? ['ride', 'rides'] : ['payment', 'payments'];
+    const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' && shown ? ['ride', 'rides'] : ['payment', 'payments']; // a hidden ride's label already says "ride"
     const count = plural(t.count, ...word);
     base(c, K.sindoor, K.haldi, K.haldi, K.doodh);
     lead(c, 'Your #1 spot', K.doodh);
@@ -1004,7 +1005,7 @@ const CARDS = [
     return `${num(k.days)} days in a row with a UPI payment. ${kicker}${br >= 3 ? ` Your longest break from delivery apps lasted ${br} days.` : ''} ${hook}`.trim();
   }},
   {n: 8, slug: 'biggest', name: 'Biggest payment', when: s => s.biggest, draw(c, s) {
-    const b = s.biggest, shown = nameShown(8, s), name = shown ? nice(b.name) : kindLabel(b.kind);
+    const b = s.biggest, shown = nameShown(8, s), name = shown ? nice(b.name) : kindLabel(b.kind, false, true); // the biggest payment is one payment
     const teeth = (y, d) => { let p = `M120 ${y}`; for (let x = 120; x <= 920; x += 40) p += `L${x + 20} ${y + d}L${x + 40} ${y}`; return new Path2D(p + 'Z'); };
     base(c, K.rani, K.genda, K.genda, K.doodh);
     lead(c, 'Your biggest payment was', K.doodh);
@@ -1096,7 +1097,7 @@ const CARDS = [
       text(c, label, {x, y: Math.max(y0 + 156, last + 48), f: F.M5, size: 42, lines: 2, step: 44, balance: true, width, color: K.chai, align: 'center'});
     };
     // The #1 place is named only when the brand map knows it (a missing `known` counts as false); else copy's kind label.
-    const t = s.topSpend, top = t && !t.person ? (t.known ? cut(nice(t.name)) : kindLabel(t.kind)) : null;
+    const t = s.topSpend, top = t && !t.person ? (t.known ? cut(nice(t.name)) : kindLabel(t.kind, false, t.count === 1)) : null;
     const streak = s.streak && s.streak.days >= 3 ? plural(s.streak.days, 'day', 'days') : null;
     const peak = s.peakHour != null ? hr(s.peakHour, ' ') : null;
     const late = s.late && (s.late.count === 0 || s.late.count >= 3) ? num(s.late.count) : null; // zero stays "0": a nice flex
