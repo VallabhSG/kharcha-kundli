@@ -722,6 +722,7 @@ const YEAR_STATS = {
   trends: [{ subject: 'people', dir: 'down', change: -0.5 }], // 4 payments to people in Jan-Mar, 2 in Apr-Jun; other subjects have < 6
   type: { clock: 'day', rhythm: 'bursty', circle: 'people', ticket: 'bada', code: 'day-bursty-people-bada' }, // peak 10 AM, 4-day streak, 6/12 to people
   flavor: 'food',
+  badges: [], // under 20 payments: no badges
   streak: { days: 4, from: new Date(2026, 4, 10), to: new Date(2026, 4, 13) },
   deliveryBreak: null, // only 4 food/quick orders
   people: 2, // RAMESH KUMAR (two spellings) and PRIYA SHARMA
@@ -1244,6 +1245,125 @@ test('Q11: a local shop named like a chain is not that chain: the brand must sta
   for (const [raw, shown] of [['M/S Chai Point', 'Chai Point'], ['The Souled Store Pvt Ltd', 'The Souled Store'], ['Tata Starbucks Private Limited', 'Starbucks'],
     ['Reliance Jio Infocomm', 'Jio'], ['Bharti Airtel Limited', 'Airtel'], ['Star Bazaar', 'Star Bazaar'], ['Quick Ride', 'Quick Ride'],
     ['K040 KFC City Mall', 'KFC'], ['Www Myntra Com', 'Myntra']]) assert.deepStrictEqual(q11(raw), [shown, true, false], raw);
+});
+
+test('Q13: the allow-list excuses only its own phrase; Prime Videography, Ola Money Postpaid; a joined gateway name is a business', () => {
+  for (const n of ['Curefit Pharmacy', 'Cult Fit Physio Clinic', 'Act Fibe Loan', 'Mebigo Labs Diagnostics', 'Idisha Info Labs Pathology', 'Ola Money Postpaid'])
+    assert.deepStrictEqual(q11(n).slice(0, 2), [null, false], n);
+  for (const [raw, shown] of [['Curefit Healthcare Pvt Ltd', 'cult.fit'], ['Cult.fit', 'cult.fit'], ['ACT FIBE', 'ACT Fibernet'], ['ACT Fibernet', 'ACT Fibernet'], ['Mebigo Labs', 'Kuku FM'],
+    ['Prime Video', 'Prime Video'], ['Ola', 'Ola']]) assert.deepStrictEqual(q11(raw), [shown, true, false], raw);
+  const b = buildStats(parseLines(['01/04/2026 900.00 DR 9100.00 UPI/DR/612345679401/CUREFIT/YESB/curefit.pharmacy@icici'])).first;
+  assert.deepStrictEqual([b.name, b.known], [null, false]);
+  for (const n of ['Prime Videography', 'Prime Video Studio']) assert.strictEqual(q11(n)[1], false, n);
+  for (const n of ['CREDPAYSWIGGY', 'Sharma Chai Point']) assert.deepStrictEqual(q11(n), [n, false, false], n); // a business, not a person's first name
+});
+
+// E1p badges. day(n): 3 Jan 2026 (a Saturday) plus n days. plain(): a year that earns nothing, 40 shop payments every 9th day at noon.
+const day = (n, h = 12, m = 0) => { const d = new Date(2026, 0, 3 + n); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()} ${h}:${m}`; };
+const plain = (n = 40) => times(n, (i) => tx(day(i * 9), 200, 'Krishna Stores'));
+const badgeIds = (st) => st.badges.map((b) => b.id + (b.tier ? ':' + b.tier : ''));
+const has = (txns, id) => badgeIds(buildStats(txns)).filter((k) => k.split(':')[0] === id);
+
+test('badge payments: 365, 730, 1095 payments (one, two, three a day) for tiers 1 to 3', () => {
+  assert.deepStrictEqual(badgeIds(buildStats(plain())), []);
+  const spread = (n) => times(n, (i) => tx(day(Math.floor(i / 7) * 2), 200, 'Krishna Stores'));
+  assert.deepStrictEqual([364, 365, 730, 1095].map((n) => has(spread(n), 'payments')), [[], ['payments:1'], ['payments:2'], ['payments:3']]);
+});
+
+test('badge streak: 30, 60, 100 days in a row for tiers 1 to 3', () => {
+  const run = (k) => [...plain(), ...times(k, (i) => tx(day(11 + i, 10), 150, 'Mahalaxmi Stores'))]; // days 11.., never next to plain()'s 9n
+  assert.deepStrictEqual([29, 30, 60, 100].map((k) => has(run(k), 'streak')), [[], ['streak:1'], ['streak:2'], ['streak:3']]);
+});
+
+test('badge midnight-new-year: the year\'s first payment on 1 January before 4 AM; not at 5 AM, not on 2 January, not a sensitive payment', () => {
+  const opener = (when, name = 'Krishna Stores') => has([tx(when, 100, name), ...plain()], 'midnight-new-year');
+  assert.deepStrictEqual([opener('2026-1-1 0:30'), opener('2026-1-1 5:00'), opener('2026-1-2 0:30'), opener('2026-1-1 0:30', 'Apollo Pharmacy')],
+    [['midnight-new-year'], [], [], []]);
+});
+
+test('badge early-bird: 15% or more of timed payments between 4 and 9 AM (3 AM is the night before)', () => {
+  const morning = (k, h = 7) => has([...plain(), ...times(k, (i) => tx(day(i * 9 + 4, h), 60, 'Krishna Stores'))], 'early-bird');
+  assert.deepStrictEqual([morning(7), morning(8), morning(8, 3)], [[], ['early-bird'], []]);
+});
+
+test('badge night-owl: 20 or more late food or quick orders; a sensitive late payee doesn\'t count', () => {
+  const late = (k, name = 'Swiggy') => has([...plain(), ...times(k, (i) => tx(day(i * 9 + 5, 23), 250, name, 'food'))], 'night-owl');
+  assert.deepStrictEqual([late(19), late(20), late(25, 'Tipsy Tavern')], [[], ['night-owl'], []]);
+});
+
+test('badge weekend: 40% or more of payments on Saturday or Sunday', () => {
+  const wk = (sat) => has(times(40, (i) => tx(day(i < sat ? 7 * i : 7 * i + 2), 200, 'Krishna Stores')), 'weekend');
+  assert.deepStrictEqual([wk(15), wk(16)], [[], ['weekend']]);
+});
+
+test('badge delivery-detox: 30 or more days between two delivery orders, with 10 or more orders', () => {
+  const orders = (gap, k = 12) => has([...plain(), ...times(k, (i) => tx(day(i * 7 + (i >= 6 ? gap : 0), 20), 300, 'Swiggy', 'food'))], 'delivery-detox');
+  assert.deepStrictEqual([orders(22), orders(23), orders(23, 9)], [[], ['delivery-detox'], []]);
+});
+
+const FOLKS = ['Ravi', 'Sita', 'Arjun', 'Meena', 'Kiran', 'Lata', 'Mohan', 'Geeta', 'Suresh', 'Asha'].flatMap((f) => ['Kumar', 'Sharma', 'Rao', 'Patel', 'Das'].map((l) => `${f} ${l}`));
+test('badge wide-circle: 50 or more different people paid', () => {
+  const circle = (k) => has([...plain(), ...FOLKS.slice(0, k).map((n, i) => tx(day(i * 7 + 3, 18), 100, n))], 'wide-circle');
+  assert.deepStrictEqual([circle(49), circle(50)], [[], ['wide-circle']]);
+});
+
+test('badge ride-regular: 50 or more rides', () => {
+  const rides = (k) => has([...plain(), ...times(k, (i) => tx(day(i * 6 + 1, 9), 120, 'Uber', 'ride'))], 'ride-regular');
+  assert.deepStrictEqual([rides(49), rides(50)], [[], ['ride-regular']]);
+});
+
+test('badge app-collector: 6 or more subscription payments', () => {
+  const subs = (k) => has([...plain(), ...times(k, (i) => tx(day(i * 30 + 2, 10), 199, 'Netflix', 'sub'))], 'app-collector');
+  assert.deepStrictEqual([subs(5), subs(6)], [[], ['app-collector']]);
+});
+
+test('badge chhutta-champion: a median payment under ₹50', () => {
+  const small = (amt) => has(times(40, (i) => tx(day(i * 9), amt, 'Krishna Stores')), 'chhutta-champion');
+  assert.deepStrictEqual([small(50), small(49)], [[], ['chhutta-champion']]);
+});
+
+test('badge big-month: one month at twice a usual (median) month, with 6 or more months of data', () => {
+  const months = (k, peak) => times(k * 4, (i) => tx(`2026-${(i >> 2) + 1}-${(i % 4) * 7 + 1} 12:0`, (i >> 2) === 2 ? 200 * peak : 200, 'Krishna Stores'));
+  assert.deepStrictEqual([months(6, 1.9), months(6, 2), months(5, 3)].map((t) => has(t, 'big-month')), [[], ['big-month'], []]);
+});
+
+test('badges: at most 3, rarest first; under 20 eligible payments none; rent, sensitive and investment payments never count', () => {
+  const many = [...plain(), ...times(20, (i) => tx(day(i * 9 + 5, 23), 250, 'Swiggy', 'food')), ...times(50, (i) => tx(day(i * 6 + 1, 9), 120, 'Uber', 'ride')),
+    ...times(6, (i) => tx(day(i * 30 + 2, 10), 199, 'Netflix', 'sub')), ...FOLKS.map((n, i) => tx(day(i * 7 + 3, 18), 100, n))];
+  assert.deepStrictEqual(buildStats(many).badges, [{ id: 'night-owl', tier: null }, { id: 'ride-regular', tier: null }, { id: 'app-collector', tier: null }]);
+  const small = (k) => times(k, (i) => tx(day(i * 9), 10, 'Krishna Stores'));
+  assert.deepStrictEqual([badgeIds(buildStats(small(19))), badgeIds(buildStats(small(20)))], [[], ['chhutta-champion']]);
+  const rent = times(10, (i) => tx(day(i * 30 + 4), 10, 'NoBroker', 'rent'));
+  const pharmacy = times(10, (i) => tx(day(i * 30 + 6), 10, 'Apollo Pharmacy'));
+  const invest = times(10, (i) => Object.assign(tx(day(i * 30 + 8), 10, 'Zerodha Broking Ltd'), { invest: true }));
+  for (const extra of [rent, pharmacy, invest]) assert.deepStrictEqual(badgeIds(buildStats([...small(15), ...extra])), []);
+});
+
+test('badges on a one-month statement: no payments tier, no Peak Season; a streak only when it truly ran 30 days', () => {
+  const march = (perDay, n) => times(perDay * n, (i) => tx(`2026-3-${(i % n) + 1} 13:0`, 100 + (i % 7) * 10, 'Krishna Stores'));
+  assert.deepStrictEqual(badgeIds(buildStats(march(10, 31))), ['streak:1']); // 310 payments on all 31 days of March
+  assert.deepStrictEqual(badgeIds(buildStats(march(10, 25))), []); // 250 payments over 25 days
+});
+
+test('badges in the demos: each sample shows exactly what its own numbers earn, rarest first, at most 3', () => {
+  // The badge rules, read from Stats fields. Stats has no per-hour counts, so Early Bird uses the 4-9 AM share of `hourly`
+  // rupees; rent is taken out of `count` as buildStats does.
+  const med = (a) => { a = a.slice().sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const earn = (s) => {
+    const live = s.monthly.filter((x) => x > 0), n = s.count - s.kinds.rent;
+    const rules = [['payments', 3, n >= 1095], ['streak', 3, s.streak.days >= 100],
+      ['midnight-new-year', null, s.firstDate.getMonth() === 0 && s.firstDate.getDate() === 1 && s.first.hour !== null && s.first.hour < 4],
+      ['payments', 2, n >= 730], ['streak', 2, s.streak.days >= 60], ['early-bird', null, sum(s.hourly.slice(4, 9)) / sum(s.hourly) >= 0.15],
+      ['night-owl', null, s.late.count >= 20], ['ride-regular', null, s.kinds.ride >= 50], ['weekend', null, (s.weekday[0] + s.weekday[6]) / sum(s.weekday) >= 0.4],
+      ['streak', 1, s.streak.days >= 30], ['delivery-detox', null, (s.deliveryBreak || 0) >= 30], ['payments', 1, n >= 365], ['app-collector', null, s.kinds.sub >= 6],
+      ['chhutta-champion', null, s.median < 50], ['big-month', null, live.length >= 6 && Math.max(...live) / med(live) >= 2], ['wide-circle', null, s.people >= 50]];
+    const got = {};
+    return rules.filter(([id, , ok]) => ok && !got[id] && (got[id] = 1)).slice(0, 3).map(([id, tier]) => ({ id, tier }));
+  };
+  assert.deepStrictEqual(SAMPLE_STATS.badges, earn(SAMPLE_STATS));
+  assert.deepStrictEqual(SAMPLE_STATS_ALT.badges, earn(SAMPLE_STATS_ALT));
+  assert.notDeepStrictEqual(SAMPLE_STATS.badges, SAMPLE_STATS_ALT.badges);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

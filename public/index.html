@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-M8xUMZ3SukiKOOvg8o4MVTiMU2NDSX2wy0XeapQWHRA='; style-src 'sha256-8PV2LHYDjWtSC0XlT7nxoNt/tpIX7wz0fqSPV043zRI='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wextsFYEyJ4awYXSLPy+lcvWVGq0w+K9HIiBNzmomdA='; style-src 'sha256-8PV2LHYDjWtSC0XlT7nxoNt/tpIX7wz0fqSPV043zRI='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -860,6 +860,67 @@ function compactGlyph(c, s) {
   badge(c, s.flavor);
 }
 
+// ---- Badges (Code contract `badges: {id, tier}[]`, at most 3, rarest first). Names and lines: copy.md "Badges" (G13), with
+// G11's period-neutral lines for wide-circle, ride-regular and app-collector. Look: design.md D9 (icons from design/cards.html).
+// Each icon is drawn doodh on a disc r 22 in the badge's colour, in a −26..26 box.
+const bdDisc = (c, col) => { c.fillStyle = col; dot(c, 0, 0, 22); c.fillStyle = K.doodh; c.strokeStyle = K.doodh; c.lineCap = 'round'; };
+const BADGES = {
+  payments: [K.neel, ['One-a-Day Club', 'Two-a-Day Club', 'Three-a-Day Club'], ['365+ payments. One for every day on the calendar.', '730+ payments. Two a day, every day, on average.', '1,095+ payments. Three a day, and your thumb loves it.'],
+    c => { pill(c, -10, -11, 20, 6, 3); pill(c, -8, -3, 16, 6, 3); pill(c, -6, 5, 12, 6, 3); }],
+  streak: [K.mehendi, ['Streak Starter', 'Streak Keeper', 'Streak Legend'], ['A payment every day for 30 days straight.', '60 days in a row without missing one.', '100 days straight, without a single day off.'],
+    c => { c.lineWidth = 2; c.stroke(new Path2D('M-12 -4Q0 10 12 -4')); for (const [x, y] of [[-10, -2], [-4, 3], [3, 3], [10, -2]]) dot(c, x, y, 3.2); }],
+  weekend: [K.rani, 'Weekend Warrior', 'Weekends carry 40% or more of your payments.',
+    c => { c.lineWidth = 2.5; rr(c, -12, -11, 24, 22, 3); c.stroke(); pill(c, 2, -3, 7, 10, 1.5); }],
+  'early-bird': [K.sindoor, 'Early Bird', 'Up with the sun. 15%+ of your payments come before 9 AM.',
+    c => { dot(c, 0, 0, 6); c.lineWidth = 2.2; for (let i = 0; i < 8; i++) { const a = rad(45 * i); c.beginPath(); c.moveTo(9 * Math.cos(a), 9 * Math.sin(a)); c.lineTo(13 * Math.cos(a), 13 * Math.sin(a)); c.stroke(); } }],
+  'night-owl': [K.raat, 'Night Owl', '20 or more late-night orders, each one a small treat.',
+    c => { dot(c, 0, 0, 12); c.fillStyle = K.raat; dot(c, 5, -4, 10); }],
+  'delivery-detox': [K.mor, 'Delivery Detox', 'A month or more without a single delivery order.',
+    c => c.fill(new Path2D('M0 -13Q12 0 0 13Q-12 0 0 -13Z'))],
+  'wide-circle': [K.chai, 'Wide Circle', 'You paid 50 or more different people.',
+    c => { dot(c, -6, -5, 4.5); dot(c, 6, -5, 4.5); c.fill(new Path2D('M-13 10A7 7 0 0 1 1 10ZM-1 10A7 7 0 0 1 13 10Z')); }],
+  'ride-regular': [K.neel, 'Ride Regular', '50 or more rides. You know every shortcut.',
+    c => { c.lineWidth = 3.5; c.beginPath(); c.arc(0, 0, 11, 0, 2 * Math.PI); c.stroke(); dot(c, 0, 0, 3); }],
+  'app-collector': [K.raat, 'Subscription Loyalist', 'Your subscriptions renewed 6 or more times.',
+    c => c.fill(new Path2D('M-5 -9L10 0L-5 9Z'))],
+  'chhutta-champion': [K.mehendi, 'Chhutta Champion', 'At least half your payments were under ₹50.',
+    c => { dot(c, -6, 5, 6); dot(c, 6, 5, 6); dot(c, 0, -6, 6); }],
+  'midnight-new-year': [K.rani, 'Midnight Opener', 'Your first payment came when the year was hours old.',
+    c => { c.fill(sparkle(0, 0, 12)); dot(c, 9, -9, 2.5); }],
+  'big-month': [K.sindoor, 'Peak Season', s => Array.isArray(s.monthly) && s.monthly.some(v => v > 0)
+      ? `${new Date(2026, s.monthly.indexOf(Math.max(...s.monthly)), 1).toLocaleString('en-GB', {month: 'long'})} went big, at least twice a usual month.`
+      : 'One month went big, at least twice a usual month.',
+    c => { pill(c, -10, 4, 6, 8, 1.5); pill(c, -2, -2, 6, 14, 1.5); pill(c, 6, -10, 6, 22, 1.5); }],
+};
+// The deck's badges as {name, line, icon}; unknown ids are skipped, and a deck without any gets [] (no badge UI at all).
+function badgesOf(s) {
+  return (Array.isArray(s.badges) ? s.badges : []).slice(0, 3).map(b => {
+    const d = BADGES[b && b.id];
+    if (!d) return null;
+    const [col, names, lines, draw] = d, tier = Array.isArray(names) ? Math.min(3, Math.max(1, b.tier || 1)) - 1 : 0;
+    const line = Array.isArray(lines) ? lines[tier] : typeof lines === 'function' ? lines(s) : lines;
+    return {name: Array.isArray(names) ? names[tier] : names, line, icon: c => { bdDisc(c, col); draw(c); c.lineCap = 'butt'; }};
+  }).filter(Boolean);
+}
+// Card 9's chip row (D9): 64 tall, radius 32, doodh; icon at scale 1.2, 34px in; Mukta 800 42 from 66px in; 24px right padding;
+// 14px apart; centred on 540 across 1232–1296. Only as many as fit in 888px show, rarest first, with no overflow marker:
+// a shared image can't be tapped, and card 10 and the aria-label name every badge.
+function chipRow(c, list) {
+  if (!list.length) return;
+  c.font = F.M8(42);
+  const span = row => row.reduce((a, x) => a + x.w, 0) + 14 * (row.length - 1);
+  const row = list.map(b => ({b, w: 66 + c.measureText(b.name).width + 24}));
+  while (row.length > 1 && span(row) > 888) row.pop();
+  let x = 540 - span(row) / 2;
+  for (const {b, w} of row) {
+    c.fillStyle = K.doodh; pill(c, x, 1232, w, 64, 32);
+    at(c, x + 34, 1264, 1.2, b.icon); text(c, b.name, {x: x + 66, y: 1278, f: F.M8, size: 42, width: 600, color: K.chai});
+    x += w + 14;
+  }
+}
+// Badge names and lines, for the canvas aria-label and the desktop rail (the lines never go on the PNG).
+const badgeNote = s => badgesOf(s).map(b => `${b.name}: ${b.line}`).join(' ');
+
 const CARDS = [
   {n: 1, slug: 'intro', name: 'Intro', draw(c, s) {
     const night = typeOf(s).clock === 'night', ink = night ? K.doodh : K.neel;
@@ -1039,7 +1100,8 @@ const CARDS = [
     return `Your biggest payment was ${inr(b.amount)}. To ${shown ? name : low(name)}${b.date ? ', on ' + dm(b.date) : ''}. Big moves only.`;
   }},
   {n: 9, slug: 'persona', name: 'Personality', draw(c, s, t = Infinity) {
-    // design.md D8 (final layout) with D7's reveal: each part eases in over its own window; t >= 2600 is the final frame.
+    // design.md D9's badge layout (supersedes D8's numbers) with D7's reveal: each part eases in over its own window; t >= 2600
+    // is the final frame. The chip row's space is always kept, so the card looks the same with or without badges.
     // One idea per band: the rarity line, the type's reveal lines and the match reason live in note() (aria-label, desktop rail).
     const P = (start, dur) => { const p = Math.min(1, Math.max(0, (t - start) / dur)); return 1 - (1 - p) ** 3; };
     const ty = typeOf(s), code = TYPES[ty.code] ? ty.code : 'day-steady-brands-bada', [name, r1, r2] = TYPES[code], [match, why] = MATCH[code];
@@ -1048,41 +1110,42 @@ const CARDS = [
     flip.code = `${flip.clock}-${ty.rhythm}-${ty.circle}-${ty.ticket}`;
     base(c, K.genda, K.rani, K.rani, K.chai);
     lead(c, 'Your kharcha kundli says you’re', K.chai, true);
-    c.globalAlpha = P(0, 200); c.fillStyle = K.doodh; c.fillRect(280, 380, 520, 520); c.globalAlpha = 1;
+    c.globalAlpha = P(0, 200); c.fillStyle = K.doodh; c.fillRect(300, 376, 480, 480); c.globalAlpha = 1;
     c.strokeStyle = theme[0]; c.lineWidth = 8; c.lineJoin = 'round';
-    c.setLineDash([2080, 2080]); c.lineDashOffset = 2080 * (1 - P(0, 400)); c.strokeRect(280, 380, 520, 520);
-    c.setLineDash([1471, 1471]); c.lineDashOffset = 1471 * (1 - P(500, 400)); c.stroke(new Path2D('M540 380L800 640L540 900L280 640Z'));
+    c.setLineDash([1920, 1920]); c.lineDashOffset = 1920 * (1 - P(0, 400)); c.strokeRect(300, 376, 480, 480);
+    c.setLineDash([1358, 1358]); c.lineDashOffset = 1358 * (1 - P(500, 400)); c.stroke(new Path2D('M540 376L780 616L540 856L300 616Z'));
     c.setLineDash([]); c.lineDashOffset = 0;
     const pd = P(250, 400);
-    if (pd > 0) { c.beginPath(); c.moveTo(280, 380); c.lineTo(280 + 520 * pd, 380 + 520 * pd); c.moveTo(800, 380); c.lineTo(800 - 520 * pd, 380 + 520 * pd); c.stroke(); }
+    if (pd > 0) { c.beginPath(); c.moveTo(300, 376); c.lineTo(300 + 480 * pd, 376 + 480 * pd); c.moveTo(780, 376); c.lineTo(780 - 480 * pd, 376 + 480 * pd); c.stroke(); }
     // the spread glyph: one emblem per trait in the four kendra houses, the flavour badge where the diagonals cross
-    const em = (x, y, start, fn) => { const p = P(start, 260); if (!p) return; c.globalAlpha = p; at(c, x, y, 1.9 * (0.6 + 0.4 * p), fn); c.globalAlpha = 1; };
-    em(540, 510, 800, EMBLEM[ty.clock]); em(410, 640, 980, EMBLEM[ty.circle]); em(670, 640, 1160, EMBLEM[ty.ticket]); em(540, 770, 1340, EMBLEM[ty.rhythm]);
+    const em = (x, y, start, fn) => { const p = P(start, 260); if (!p) return; c.globalAlpha = p; at(c, x, y, 1.75 * (0.6 + 0.4 * p), fn); c.globalAlpha = 1; };
+    em(540, 496, 800, EMBLEM[ty.clock]); em(420, 616, 980, EMBLEM[ty.circle]); em(660, 616, 1160, EMBLEM[ty.ticket]); em(540, 736, 1340, EMBLEM[ty.rhythm]);
     const pb = P(1560, 360);
-    if (pb) { c.save(); c.globalAlpha = pb; c.translate(540, 640); c.rotate(rad(-30 * (1 - pb))); c.scale(1.6 * (1.5 - 0.5 * pb), 1.6 * (1.5 - 0.5 * pb)); badge(c, s.flavor); c.restore(); }
+    if (pb) { c.save(); c.globalAlpha = pb; c.translate(540, 616); c.rotate(rad(-30 * (1 - pb))); c.scale(1.5 * (1.5 - 0.5 * pb), 1.5 * (1.5 - 0.5 * pb)); badge(c, s.flavor); c.restore(); }
     // copy.md's reveal lines, in the traits slot every 480 ms, until the traits fade in over them (on screen only)
     const pt = P(1900, 300), pn = P(2050, 400), pl = P(2300, 300);
     if (t < 2200) {
       const lines = ['Drawing your kundli…', hasHours(s) ? 'Reading 24 hours of payments…' : 'Reading your payments…', 'Counting your chai stops…', 'Checking your night sky…', 'Placing your planets…'];
-      c.globalAlpha = 1 - pt; text(c, lines[Math.min(4, Math.floor(Math.max(0, t) / 480))], {x: 540, y: 966, f: F.M5, size: 42, color: K.chai, align: 'center'});
+      c.globalAlpha = 1 - pt; text(c, lines[Math.min(4, Math.floor(Math.max(0, t) / 480))], {x: 540, y: 918, f: F.M5, size: 42, color: K.chai, align: 'center'});
     }
     c.globalAlpha = pt;
-    text(c, traits, {x: 540, y: 966 + 16 * (1 - pt), f: F.M8, size: 48, min: 40, color: K.chai, align: 'center'});
+    text(c, traits, {x: 540, y: 918 + 16 * (1 - pt), f: F.M8, size: 48, min: 40, color: K.chai, align: 'center'});
     c.globalAlpha = pn;
-    text(c, name, {x: 540, y: 1120 + 24 * (1 - pn), y2: 1070 + 24 * (1 - pn), f: F.Y, size: 144, min: 108, lines: 2, wmax: 104, wmin: 84, color: K.chai, align: 'center'});
+    text(c, name, {x: 540, y: 1064 + 24 * (1 - pn), y2: 1012 + 24 * (1 - pn), f: F.Y, size: 144, min: 108, lines: 2, wmax: 104, wmin: 84, color: K.chai, align: 'center'});
     c.globalAlpha = pl;
-    if (mod) text(c, mod, {x: 540, y: 1262, f: F.M8, size: 54, min: 42, color: K.chai, align: 'center'});
+    if (mod) text(c, mod, {x: 540, y: 1196, f: F.M8, size: 54, min: 42, color: K.chai, align: 'center'});
+    chipRow(c, badgesOf(s)); // the chips fade in with the flavour line
     c.globalAlpha = 1;
     // the best match: the same type with the clock flipped, glyph in the person's flavour
-    c.fillStyle = K.doodh; rr(c, 120, 1320, 840, 200, 28); c.fill();
-    at(c, 226, 1420, 0.6, cc => compactGlyph(cc, {...s, type: flip}));
-    text(c, phrase, {x: 320, y: 1388, f: F.M5, size: 42, min: 36, width: 610, color: K.chai2});
-    text(c, mname, {x: 320, y: 1476, f: F.Y, size: 72, min: 36, width: 610, color: K.chai}); // D8 says 48; the two longest names need ~40
+    c.fillStyle = K.doodh; rr(c, 120, 1336, 840, 180, 28); c.fill();
+    at(c, 226, 1426, 0.58, cc => compactGlyph(cc, {...s, type: flip}));
+    text(c, phrase, {x: 320, y: 1400, f: F.M5, size: 42, min: 36, width: 610, color: K.chai2});
+    text(c, mname, {x: 320, y: 1482, f: F.Y, size: 72, min: 36, width: 610, color: K.chai}); // D8 says 48; the two longest names need ~40
     text(c, 'Know one? Tag them.', {x: 984, y: 1626, f: F.M8, size: 42, min: 32, width: 500, color: K.chai, align: 'right'});
     return `Your kharcha kundli says you’re ${name}${mod ? ', ' + mod : ''}. ${traits}. ${this.note(s)} ${match}. Know one? Tag them.`;
   }, note(s) {
     const code = TYPES[typeOf(s).code] ? typeOf(s).code : 'day-steady-brands-bada', [, r1, r2] = TYPES[code];
-    return `${r1} ${r2} ${BADGE[s.flavor] ? '1 of 16 spending types, in 1 of 7 flavours.' : '1 of 16 spending types.'} ${MATCH[code][1]}`;
+    return `${r1} ${r2} ${BADGE[s.flavor] ? '1 of 16 spending types, in 1 of 7 flavours.' : '1 of 16 spending types.'} ${MATCH[code][1]}${badgesOf(s).length ? ' Badges: ' + badgeNote(s) : ''}`;
   }},
   {n: 10, slug: 'kundli', name: 'Kundli summary grid', draw(c, s) {
     // The year as one South Indian chart (design.md D8). No ₹ and no person's name, by construction; the owner name is the user's own.
@@ -1098,7 +1161,13 @@ const CARDS = [
     c.strokeStyle = accent; c.lineWidth = 6;
     c.stroke(new Path2D(`M318 ${G}V${G1}M762 ${G}V${G1}M96 ${r1}H984M96 ${r3}H984M96 ${r2}H318M762 ${r2}H984`));
     c.lineWidth = 8; c.strokeRect(96, G, 888, 4 * R);
-    for (const [x, y] of [[207, G + R / 2], [873, G + R / 2], [207, r3 + R / 2], [873, r3 + R / 2]]) marigold(c, x, y, 20, 30, 18, K.genda, accent);
+    const earned = badgesOf(s);
+    [[207, G], [873, G], [207, r3], [873, r3]].forEach(([x, top], i) => {
+      const b = earned[i];
+      if (!b) return marigold(c, x, top + R / 2, 20, 30, 18, K.genda, accent);
+      at(c, x, top + 72, 2, cc => { b.icon(cc); cc.strokeStyle = K.doodh; cc.lineWidth = 1.5; cc.beginPath(); cc.arc(0, 0, 20, 0, 2 * Math.PI); cc.stroke(); });
+      text(c, b.name, {x, y: top + 156, f: F.M8, size: 42, min: 36, lines: 2, wmax: 42, wmin: 36, step: 44, balance: true, width: 190, color: K.chai, align: 'center'});
+    });
     // The centre house: the rangoli and the type's name (card 9 already shows the emblems).
     rangoli(c, 540, 770, 120, s);
     text(c, pname, {x: 540, y: 966, y2: 966, f: F.Y, size: 60, min: 44, lines: 2, wmax: 52, wmin: 40, k: 1.05, width: 404, color: K.chai, align: 'center'});
@@ -1132,7 +1201,10 @@ const CARDS = [
     text(c, 'Your statement never left your phone.', {x: 540, y: 1512, f: F.M5, size: 42, color: K.chai, align: 'center'});
     text(c, '#KharchaKundli', {x: 984, y: 1626, f: F.M8, size: 42, width: 480, color: K.chai, align: 'right'});
     return [`${head}${period ? ', ' + period : ''}.`, top && `#1 place: ${top}.`, `${num(s.count)} payments.`, peak && `Peak hour: ${peak}.`,
-      people && `${people} people paid.`, late && `${late} orders after 10 PM.`, streak && `Longest streak: ${streak}.`, `${pname}.`, peek].filter(Boolean).join(' ');
+      people && `${people} people paid.`, late && `${late} orders after 10 PM.`, streak && `Longest streak: ${streak}.`, `${pname}.`,
+      badgesOf(s).length && `Badges: ${badgesOf(s).map(b => b.name).join(', ')}.`, peek].filter(Boolean).join(' ');
+  }, note(s) {
+    return badgeNote(s);
   }},
 ];
 // ---- Card 11: the secret 2027 Kharcha Forecast. Just for fun: no ₹, no names, no advice. ----
@@ -1505,7 +1577,7 @@ function show(i) {
   back.getContext('2d').drawImage(cv, 0, 0);
   const label = `Card ${i + 1} of ${V.cards.length}. ${paint(cv, card, V.s, V.owner)}`;
   cv.setAttribute('aria-label', label); $('#card-live').textContent = label;
-  $('#rail-note').textContent = card.note ? card.note(V.s) : ''; $('#rail-note').hidden = !card.note;
+  $('#rail-note').textContent = card.note ? card.note(V.s) : ''; $('#rail-note').hidden = !$('#rail-note').textContent;
   placeToast();
   // the forecast hint: 1.5 s after card 10 first shows, while sealed, once per session
   if (card.n === 10 && !forecastUnlocked) setTimeout(() => { if (!forecastUnlocked && V.s) hint('Share or download any card to unlock your 2027 forecast.'); }, 1500);

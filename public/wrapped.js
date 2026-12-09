@@ -28,6 +28,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     ],
     type: { clock: 'night', rhythm: 'steady', circle: 'brands', ticket: 'chhutta', code: 'night-steady-brands-chhutta' },
     flavor: 'food',
+    badges: [{ id: 'payments', tier: 3 }, { id: 'night-owl', tier: null }, { id: 'app-collector', tier: null }], // what its own numbers earn
     streak: { days: 23, from: new Date(2026, 9, 12), to: new Date(2026, 10, 3) },
     deliveryBreak: 19,
     people: 143,
@@ -61,6 +62,8 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     ],
     type: { clock: 'day', rhythm: 'steady', circle: 'brands', ticket: 'bada', code: 'day-steady-brands-bada' },
     flavor: 'ride',
+    // what its own numbers earn, rarest first (730 non-rent payments, a 61-day streak, ~26% of rupees at 4-9 AM); Ride Regular is 4th
+    badges: [{ id: 'payments', tier: 2 }, { id: 'streak', tier: 2 }, { id: 'early-bird', tier: null }],
     streak: { days: 61, from: new Date(2026, 7, 3), to: new Date(2026, 9, 2) },
     deliveryBreak: 27,
     people: 58,
@@ -218,7 +221,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     [/zophop|\bchalo\s*(?:app|mobility|bus)\b/i, 'Chalo', 'ride'],
     [/\baictsl\b/i, 'AiCTSL', 'ride'],
     // shopping
-    [/amazon\s*prime|prime\s*video/i, 'Prime Video', 'sub'],
+    [/amazon\s*prime|prime\s*video\b(?!\s*(?:studio|editing|shoot|mixing|works?|productions?))/i, 'Prime Video', 'sub'],
     [/amazon\s*web\s*services|\baws\s*india\b/i, 'AWS', 'sub'],
     [/amazon(?!\s*pay\s*later)/i, 'Amazon', 'shop'], // Pay Later is BNPL: sensitive
     [/flipkart(?!\s*pay\s*later)/i, 'Flipkart', 'shop'],
@@ -378,11 +381,14 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
   //   cult.fit is a gym (master's call), and two legal names merely end in "Labs".
   // - The brand must start the name, after M/S, Mr, The: "Sharma Chai Point" and "New Star Bazar" are local shops.
   // ponytail: a real outlet printed with a prefix ("Hotel X Swiggy") stays unknown; it shows a kind label instead.
-  var BRAND_SAFE = /curefit|cult\.?\s*fit\b|mebigo\s*labs|idisha\s*info\s*labs|\bact\s*fibe/i; // "ACT FIBE(rnet)" isn't the loan app Fibe
+  // Each phrase is removed before the sensitive check, so it excuses only itself: "Curefit Pharmacy" stays hidden (Q13).
+  var BRAND_SAFE = /curefit(?:[\s.]*health(?:\s*care)?)?|cult\.?\s*fit\b|mebigo\s*labs|idisha\s*info\s*labs|\bact\s*fibe(?:r\w*)?/gi; // "ACT FIBE(rnet)" isn't the loan app Fibe
+  var hot = (name) => sens({ name: name.replace(BRAND_SAFE, ' ') });
+  var named = (name) => BRANDS.some((b) => b[0].test(name)); // a brand somewhere in the name
   var LEAD = /^(?:(?:m\/s|mr|mrs|ms|shri|sri|the|www|[a-z]\d{3})\b\.?\s*)+/i; // also "www", and outlet codes like "K040 KFC"
   var starts = (b, s) => { var m = b[0].exec(s); return m && m.index === 0; };
   var brandOf = (name) => {
-    if (!BRAND_SAFE.test(name) && sens({ name })) return null;
+    if (hot(name)) return null;
     var s = name.replace(LEAD, '');
     return BRANDS.find((b) => starts(b, s)) || null;
   };
@@ -447,6 +453,9 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     else if (!kind) kind = hint(name);
     var txn = { date: new Date(+d[0], d[1], +d[2], hour || 0, min), hour, amount, dir: dir || inst || verb[1], name, kind, ref };
     if (brand) txn.brand = true;
+    // A brand word that doesn't start the name ("CREDPAYSWIGGY", "Sharma Chai Point") still says business, just not which one.
+    // ponytail: a person whose name holds a brand word ("Ravi Ola") reads as an unknown business too.
+    else if (named(name)) txn.merchant = true;
     if (invest) txn.invest = true;
     return txn;
   }
@@ -506,15 +515,16 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     // The brand comes from the name, else from the start of the VPA (banks cut names short; "rahul.ola@" isn't Ola).
     var vpa = (f.find((x) => x.includes('@')) || '').replace(/\s+/g, ''), local = vpa.split('@')[0], kind = null;
     // A sensitive word in the VPA hides the payee and blocks a brand too ("OLA FINANCIAL" + "olafinancialse@", "JIO" + "jiofinance@").
-    var hot = !!local && !BRAND_SAFE.test(name + ' ' + local) && SENSITIVE.test(local.replace(/\d+/g, ' ')); // digits go first, so "rahul11@" isn't a fantasy app
-    var brand = hot || (name && sens({ name }) && !BRAND_SAFE.test(name)) ? null : brandOf(name) || (vpa && BRANDS.find((b) => starts(b, local))) || null;
+    var hotVpa = !!local && SENSITIVE.test(local.replace(BRAND_SAFE, ' ').replace(/\d+/g, ' ')); // digits go first, so "rahul11@" isn't a fantasy app
+    var brand = hotVpa || (name && hot(name)) ? null : brandOf(name) || (vpa && BRANDS.find((b) => starts(b, local))) || null;
     var invest = INVEST.test(name + ' ' + local);
     if (brand) { name = brand[1]; kind = brand[2]; }
     else kind = hint(name) || (local && (VPA_HINTS.find((h) => h[0].test(local.toLowerCase())) || [])[1]) || null;
     row.t = { date: new Date(+d[0], d[1], +d[2], tm ? +tm[1] : 0, tm ? +tm[2] : 0), hour: tm ? +tm[1] : null, amount: row.amount, dir: null, name, kind, ref };
     if (f[c] === 'P2M' || MERCHANT_VPA.test(vpa) || VPA_BIZ.test(local.toLowerCase())) row.t.merchant = true; // a business even when its name looks like a person's
     if (brand) row.t.brand = true;
-    if (hot) row.t.sensitive = true; // banks cut names short ("APOLLO P"); the VPA keeps the word
+    if (!brand && name && named(name)) row.t.merchant = true;
+    if (hotVpa) row.t.sensitive = true; // banks cut names short ("APOLLO P"); the VPA keeps the word
     if (invest) row.t.invest = true;
     row.cut = brand ? 0 : (name || '').length;
     return row;
@@ -673,7 +683,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     '\\bloans?\\b', '\\bemi\\b', 'financ', 'finserv', 'bajaj\\s*fin', '\\bbajaj\\s*fi?\\b', 'credit', 'kreditbee', 'money\\s*view', 'mpokket', 'lendingkart',
     'navi\\s*(?:finserv|technolog|loan|fin\\b)', 'sliceit|\\bslice\\s*(?:card|pay)', 'lazy\\s*pay', '\\bsimpl\\b', '\\bfibe\\b|earlysalary', 'kissht', '\\bcashe\\b',
     'home\\s*credit', 'cred\\s*cash', 'paysense', '\\bdhani\\b', 'zestmoney', 'fincorp', 'muthoot', 'manappuram', '\\biifl\\b', 'tata\\s*capital', 'birla\\s*capital',
-    'pay\\s*later', 'paytm\\s*postpaid', '\\bone\\s*card\\b|fpl\\s*tech', '\\buni\\s*cards?\\b', 'paisa\\s*bazaar',
+    'pay\\s*later', 'paytm\\s*postpaid', 'ola\\s*(?:money\\s*)?postpaid', '\\bone\\s*card\\b|fpl\\s*tech', '\\buni\\s*cards?\\b', 'paisa\\s*bazaar',
     // fantasy sports, betting, gambling
     'dream11', 'my11circle', '\\bmpl\\b', 'winzo', '\\ba23\\b', 'rummy', 'poker', 'casino', '\\bbet(?:ting|way|365)?\\b', 'zupee', '\\bprobo\\b', 'parimatch', 'stake\\.com', 'fairplay', '1xbet',
     // dating
@@ -783,6 +793,57 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     }).filter(Boolean).sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 6);
   }
 
+  // ---------- badges (E1p) ----------
+  // Earned from the year's own numbers, never from rent or sensitive payments (investments never reach buildStats' list).
+  // A year needs BADGE_MIN eligible payments: below that a share or a "big month" is noise. At most BADGE_MAX, rarest first:
+  // BADGES is ordered by the share of fixture years (20+ payments) earning each, ties broken by simulate.js.
+  // Part-year statements: counts, streaks and people only undercount, so they can't misfire; Big Month needs 6+ months
+  // of data, Delivery Detox a gap between two orders, Midnight Opener a first payment on 1 January.
+  // ponytail: thresholds and order were measured once (E1p report); re-measure when the fixtures grow.
+  var BADGE_MAX = 3, BADGE_MIN = 20;
+  var BADGES = [ // rarest first: fixture-year share (E1p), ties broken by simulate.js
+    ['payments', 3, (f) => f.n >= 1095], // three a day
+    ['streak', 3, (f) => f.streak >= 100],
+    ['midnight-new-year', null, (f) => f.midnight],
+    ['payments', 2, (f) => f.n >= 730], // two a day
+    ['streak', 2, (f) => f.streak >= 60],
+    ['early-bird', null, (f) => f.early >= 0.15], // of timed payments, 4 to 9 AM
+    ['night-owl', null, (f) => f.late >= 20],
+    ['ride-regular', null, (f) => f.rides >= 50],
+    ['weekend', null, (f) => f.weekend >= 0.4],
+    ['streak', 1, (f) => f.streak >= 30],
+    ['delivery-detox', null, (f) => f.detox >= 30],
+    ['payments', 1, (f) => f.n >= 365], // one a day
+    ['app-collector', null, (f) => f.subs >= 6],
+    ['chhutta-champion', null, (f) => f.median < 50],
+    ['big-month', null, (f) => f.bigMonth >= 2],
+    ['wide-circle', null, (f) => f.people >= 50],
+  ];;
+  function badgesOf(out) {
+    var pool = out.filter((t) => t.kind !== 'rent' && !sens(t)), n = pool.length;
+    if (n < BADGE_MIN) return [];
+    var d = days(pool), run = 1, streak = 1;
+    for (var i = 1; i < d.length; i++) { run = d[i] - d[i - 1] === 1 ? run + 1 : 1; streak = Math.max(streak, run); }
+    var timed = pool.filter((t) => t.hour !== null), orders = pool.filter(isImpulse), od = days(orders);
+    var monthly = pool.reduce((mo, t) => ((mo[t.date.getMonth()] += t.amount), mo), Array(12).fill(0)), live = monthly.filter((x) => x > 0);
+    var share = (list, f) => (list.length >= BADGE_MIN ? list.filter(f).length / list.length : 0);
+    var f = {
+      n, streak,
+      weekend: share(pool, (t) => t.date.getDay() % 6 === 0),
+      early: share(timed, (t) => t.hour >= 4 && t.hour < 9), // midnight to 4 AM belongs to the night before
+      late: pool.filter(isLate).length,
+      detox: orders.length < 10 ? 0 : od.reduce((g, x, j) => (j ? Math.max(g, x - od[j - 1]) : 0), 0), // between two orders, never a statement edge
+      people: byPayee(pool.filter(isPerson)).length,
+      rides: pool.filter((t) => t.kind === 'ride').length,
+      subs: pool.filter((t) => t.kind === 'sub').length,
+      median: median(pool.map((t) => t.amount)),
+      midnight: pool[0] === out[0] && out[0].hour !== null && out[0].hour < 4 && out[0].date.getMonth() === 0 && out[0].date.getDate() === 1,
+      bigMonth: live.length >= 6 ? Math.max(...live) / median(live) : 0, // against a usual (median) month
+    };
+    var got = {};
+    return BADGES.filter((b) => !got[b[0]] && b[2](f) && (got[b[0]] = 1)).slice(0, BADGE_MAX).map((b) => ({ id: b[0], tier: b[1] }));
+  }
+
   function buildStats(txns) {
     // Dedupe only on equal UPI ref (an app and a bank statement can both carry a payment); timed copies sort first and win.
     // Same-minute repeats without a shared ref are real payments (P3).
@@ -852,6 +913,7 @@ var { linesFromPdfItems, parseLines, buildStats, SAMPLE_STATS, SAMPLE_STATS_ALT 
     tp.code = [tp.clock, tp.rhythm, tp.circle, tp.ticket].join('-');
     s.type = tp;
     s.flavor = s.topSpend ? (s.topSpend.person ? 'person' : s.topSpend.kind) : null;
+    s.badges = badgesOf(out);
     return s;
   }
 
