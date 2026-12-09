@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-cKxVkXrwkkpCex5RKAeMDw3Tfq0oplvYgb8rRBwUlIs='; style-src 'sha256-ZLXyzZg8jgs3qDZ2gItlCTcdny8nGJy/0Nw8hQV54AE='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-t9Nd3dXiXiL/j18Z8NEAbnDAIwZbaH2RvTJyYWcWlsQ='; style-src 'sha256-6soQmWxQdeEVWtQtDyERvDMV4UCZhhoKrQl5RO3Q7Kg='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -158,8 +158,8 @@ footer p{margin:0 0 4px}
 .toast span{flex:1;min-width:10em}
 .toast .link{font-size:14px;color:var(--doodh)}
 .stage .toast{position:absolute;left:12px;right:12px;bottom:10px}
-.end .toast{order:5;max-width:420px;margin:0 0 12px}
-.end .toast:not(.on){display:none}
+.end-acts{position:relative}
+.end .toast{position:absolute;left:0;right:0;bottom:100%;max-width:420px;margin:0 0 -8px;background:var(--raat)}
 
 @keyframes fill{to{transform:none}}
 .tap{position:absolute;top:64px;bottom:0;border:0;background:transparent;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -202,6 +202,25 @@ footer p{margin:0 0 4px}
 .end-acts{order:5}
 .end-acts p{margin:0}
 .row{display:flex;gap:12px;margin:16px 0 4px}
+@media (max-height:760px) and (max-width:1023.98px){
+.end-top{height:48px}
+.fig{font-size:40px;line-height:44px;margin:0 0 4px}
+.line{font-size:16px;line-height:24px;margin-bottom:12px}
+.fc-row{margin-bottom:10px;padding:8px 10px}
+.nudge{margin-bottom:8px;gap:6px 12px}
+.nudge p{font-size:15px}
+.wait{padding:14px 16px;border-radius:18px}
+.wait>*+*{margin-top:8px}
+.wait .panel-title{font-size:20px;line-height:26px}
+.wait .small{font-size:13px;line-height:18px}
+.end .btn{min-height:46px}
+.row{margin:10px 0 0}
+}
+@media (max-height:700px) and (max-width:1023.98px){
+.fc-row canvas{display:none}
+.fc-row>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.fc-row .btn{margin-top:0;min-height:44px}
+}
 .row .btn{min-height:48px;font-size:16px}
 @media (prefers-reduced-motion:no-preference){.spin .p{animation:petal 1.2s linear infinite}}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}.btn:active{transform:none;filter:brightness(.92)}.paused .progress .now i{animation:none;transform:none}}
@@ -887,7 +906,7 @@ const CARDS = [
   {n: 3, slug: 'destination', name: '#1 destination', when: s => s.topSpend, draw(c, s) {
     // travel, bill and a null-kind business take the chai conversion (copy.md); any other kind (rent, or one added later) gets none.
     const t = s.topSpend, person = !!t.person, shown = nameShown(3, s), name = shown ? nice(t.name) : kindLabel(t.kind, person), mid = shown ? name : low(name), kind = CONV[t.kind] ? t.kind : [null, undefined, 'travel', 'bill'].includes(t.kind) ? 'chai' : null;
-    const [price, unit, basis, kicker] = CONV[kind] || [Infinity], units = person ? 0 : Math.floor(t.amt / price);
+    const [price, unit, basis, kicker] = CONV[kind] || [Infinity], units = person || t.count < 2 ? 0 : Math.floor(t.amt / price); // a single payment gets no conversion (QA Q10-L2)
     const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' ? ['ride', 'rides'] : ['payment', 'payments'];
     const count = plural(t.count, ...word);
     base(c, K.sindoor, K.haldi, K.haldi, K.doodh);
@@ -1614,7 +1633,7 @@ function hideToast() {
 function clearToasts() { clearTimeout(Q.t); Q.cur = null; Q.q = []; $('#toast').classList.remove('on'); }
 $('#toast').addEventListener('click', () => { const act = Q.cur?.act; hideToast(); act?.(); });
 // Phones: inside the card stage, below the footer. Desktop: under the rail's Share link. End screen: the bottom of the dialog.
-function placeToast() { const el = $('#toast'); if (!end.hidden) $('.end-acts').before(el); else if (desk.matches) $('.rail .name-sw').after(el); else stage.append(el); }
+function placeToast() { const el = $('#toast'); if (!end.hidden) $('.end-acts').prepend(el); else if (desk.matches) $('.rail .name-sw').after(el); else stage.append(el); }
 desk.addEventListener('change', placeToast);
 // copy.md "Share caption": shares send the image only (iOS drops images sent with text, WebKit 251500), so the caption
 // goes to the clipboard in the same tap. If the clipboard refuses, a button offers it again; failing that, the toast shows it.
