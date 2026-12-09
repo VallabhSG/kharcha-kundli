@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-org1idhxPe080UpMFlvwXzI/t3sRKib5dT4oKQH/02k='; style-src 'sha256-2l6EoO05HplstT2O6/W+EVYdiYVCfyc7mI90bNGFHxY='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-IG6hqXQ0TaYFqUGswJ1wRqyvVE+fex8slSFsEn3OYXw='; style-src 'sha256-+WofQglhA7z2/DjP4Twj4ayKNWfvJokrJ9c2QAjvJBA='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -109,6 +109,7 @@ footer p{margin:0 0 4px}
 .over .s{font:500 21px/32px var(--fm);margin:0;display:flex;gap:10px;align-items:center}
 /* story viewer */
 #viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--raat);color:var(--doodh);--focus:var(--haldi);overflow:auto;overscroll-behavior:contain}
+#viewer:has(#story:not([hidden])){overflow:hidden}
 #viewer::backdrop{background:var(--raat)}
 #viewer:focus{outline:none}
 .named .story{--bar:128px}
@@ -157,6 +158,8 @@ footer p{margin:0 0 4px}
 .i-play,.paused .i-pause{display:none}
 .paused .i-play{display:block}
 .hint{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:999px;background:rgb(15 27 54/.85);font:800 14px/1.3 var(--fm);white-space:nowrap;pointer-events:none}
+.bar .btn{white-space:nowrap}
+@media (max-width:379px){.bar .btn{font-size:16px;gap:6px;padding:0 8px}}
 .bar .switch{grid-column:1/-1}
 .noshare .bar [data-act=save]{grid-column:1/-1}
 .bar{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
@@ -396,12 +399,12 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
   <aside class="rail dk" aria-label="Card actions">
     <div class="rail-row"><p id="count">Card 1 of 8</p><button class="btn secondary auto sm" type="button" data-act="pause"><svg class="i i-pause" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="i i-play" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z"/></svg><span>Pause</span></button></div>
     <h2 id="rail-title">Intro</h2>
-    <p class="small" id="rail-note" hidden></p>
     <button class="btn primary" type="button" data-act="save"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Download card</button>
     <button class="btn secondary" type="button" data-act="all"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8l4 4 4-4M4 16h16M6 20h12"/></svg><span class="all-label" aria-live="polite">Download all cards</span></button>
     <p class="small" id="all-note" hidden>Your browser may ask to allow multiple downloads.</p>
     <button class="btn secondary" type="button" data-act="share"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>Share card</button>
     <button class="switch name-sw" type="button" role="switch" aria-checked="false" data-act="hidename" hidden>Show name</button>
+    <p class="small" id="rail-note" hidden></p>
     <div class="rail-hint"><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><p><b>Posting to Instagram?</b> Download the cards, then move them to your phone with AirDrop or Quick Share, or send them to yourself on WhatsApp Web.</p></div>
     <p class="keys"><span><kbd>←</kbd> <kbd>→</kbd> move</span><span><kbd>Space</kbd> pause</span><span><kbd>Esc</kbd> close</span></p>
   </aside>
@@ -879,7 +882,7 @@ const CARDS = [
       if (kind === 'food' || kind === 'chai') ICON3[kind](c); else glyph3(c, ICON3[kind]);
       text(c, num(units), {x: 384, y: 1120, f: F.Y, size: 180, min: 108, width: 600, color: K.doodh});
       text(c, unit, {x: 384, y: 1200, f: F.M8, size: 54, lines: 2, step: 63, balance: true, width: 600, color: K.doodh});
-      text(c, basis, {x: 96, y: 1400, f: F.M5, size: 42, color: K.doodh});
+      text(c, basis, {x: 96, y: 1300, f: F.M5, size: 42, color: K.doodh});
     }
     return `Your #1 spot: ${count} to ${mid}. ${units >= 2 ? kicker(inr(t.amt), num(units)) : inr(t.amt) + ' in all.'}`;
   }},
@@ -891,19 +894,19 @@ const CARDS = [
     text(c, `${plural(p.count, 'payment', 'payments')} ${partYear(s) ? 'in ' + spanOf(s) : 'this year'}`, {x: 96, y: 650, f: F.M8, size: 54, min: 42, color: K.doodh});
     c.fillStyle = K.haldi;
     for (let i = 0; i < dots; i++) dot(c, 130 + 63 * (i % 14), 740 + 63 * Math.floor(i / 14), 20);
-    text(c, per === 1 ? 'Each dot is one payment' : `Each dot is ${per} payments`, {x: 96, y: 1490, f: F.M5, size: 42, color: K.doodh});
+    text(c, per === 1 ? 'Each dot is one payment' : `Each dot is ${per} payments`, {x: 96, y: Math.max(900, 740 + 63 * Math.floor((dots - 1) / 14) + 90), f: F.M5, size: 42, color: K.doodh});
     return `Your most loyal relationship is with ${name}. ${plural(p.count, 'payment', 'payments')}. You two have a whole routine.`;
   }},
   {n: 5, slug: 'peak-hour', name: 'Peak hour', when: s => s.peakHour != null, draw(c, s) {
     const h = s.peakHour, v = s.hourly, max = Math.max(...v) || 1, night = typeOf(s).clock === 'night', ink = night ? K.doodh : K.chai;
-    base(c, night ? K.neel : K.doodh, K.mor, K.mor, ink);
+    base(c, night ? K.neel : K.doodh, K.mor, night ? K.haldi : K.mor, ink);
     if (night) moon(c, 0, K.neel);
-    else { // the sun: haldi disc and 12 genda rays
+    else skyAt(c, () => { // the sun: haldi disc and 12 genda rays
       c.fillStyle = K.haldi; dot(c, 880, 250, 64);
       c.strokeStyle = K.genda; c.lineWidth = 10; c.lineCap = 'round';
       for (let i = 0; i < 12; i++) { const a = rad(30 * i); c.beginPath(); c.moveTo(880 + 80 * Math.cos(a), 250 + 80 * Math.sin(a)); c.lineTo(880 + 104 * Math.cos(a), 250 + 104 * Math.sin(a)); c.stroke(); }
       c.lineCap = 'butt';
-    }
+    });
     text(c, 'Your wallet’s favourite hour', {x: 96, y: 312, f: F.M8, size: 63, min: 42, width: 640, color: ink});
     text(c, hr(h, ' '), {x: 96, y: 600, f: F.Y, size: 288, min: 180, color: ink});
     text(c, `${inr(v[h])} spent between ${between(h)}`, {x: 96, y: 700, f: F.M5, size: 54, min: 42, color: ink});
@@ -952,9 +955,9 @@ const CARDS = [
     else for (let i = 0; i < 9; i++) { const [x, y] = along((i + 1) / 10); c.fillStyle = i % 2 ? K.haldi : K.rani; c.fill(sparkle(x, y, 12 + 16 * ((i * 5) % 9) / 8)); }
     // Under 3 days the delivery break reads like a dig, so the band hook takes its place; otherwise the hook sits under the break.
     if (br >= 3) {
-      text(c, 'Longest break from delivery apps', {x: 96, y: 1230, f: F.M8, size: 54, min: 42, color: K.doodh});
-      text(c, plural(br, 'day', 'days'), {x: 96, y: 1400, f: F.Y, size: 144, min: 96, color: K.haldi});
-      if (hook) text(c, hook, {x: 96, y: 1500, f: F.M5, size: 42, lines: 2, step: 52, balance: true, color: K.doodh});
+      text(c, 'Longest break from delivery apps', {x: 96, y: 1190, f: F.M8, size: 54, min: 42, color: K.doodh});
+      text(c, plural(br, 'day', 'days'), {x: 96, y: 1340, f: F.Y, size: 144, min: 96, color: K.haldi});
+      if (hook) text(c, hook, {x: 96, y: 1420, f: F.M5, size: 42, lines: 2, step: 52, balance: true, color: K.doodh});
     } else quip(c, hook || 'Not a single day off. Respect.', 1230, K.doodh);
     return `${num(k.days)} days in a row with a UPI payment. ${kicker}${br >= 3 ? ` Your longest break from delivery apps lasted ${br} days.` : ''} ${hook}`.trim();
   }},
@@ -1179,7 +1182,10 @@ const SEALED = {n: 11, slug: 'secret-card', name: 'A secret card', draw(c, s, u 
 const SLOT11 = {n: 11, get slug() { return (forecastUnlocked ? FORECAST : SEALED).slug; }, get name() { return (forecastUnlocked ? FORECAST : SEALED).name; },
   draw: (c, s, t) => (forecastUnlocked ? FORECAST : SEALED).draw(c, s, t)};
 // The moon on cards 5 and 6, phase 0–3: crescent, half, gibbous, full. Cuts are clipped to the moon so they never paint over the band.
-function moon(c, phase, sky) {
+// Both are drawn in their original (880, 250) geometry, then placed at (900, 300) at 0.75 scale (design.md D10).
+const skyAt = (c, fn) => { c.save(); c.translate(900, 300); c.scale(0.75, 0.75); c.translate(-880, -250); fn(); c.restore(); };
+function moon(c, phase, sky) { skyAt(c, () => moonAt(c, phase, sky)); }
+function moonAt(c, phase, sky) {
   c.fillStyle = K.haldi; dot(c, 880, 250, 96);
   if (phase === 3) { c.globalAlpha = 0.4; c.strokeStyle = K.haldi; c.lineWidth = 6; c.beginPath(); c.arc(880, 250, 112, 0, 2 * Math.PI); c.stroke(); c.globalAlpha = 1; return; }
   c.save(); c.beginPath(); c.arc(880, 250, 96, 0, 2 * Math.PI); c.clip(); c.fillStyle = sky;
