@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-IG6hqXQ0TaYFqUGswJ1wRqyvVE+fex8slSFsEn3OYXw='; style-src 'sha256-+WofQglhA7z2/DjP4Twj4ayKNWfvJokrJ9c2QAjvJBA='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-cKxVkXrwkkpCex5RKAeMDw3Tfq0oplvYgb8rRBwUlIs='; style-src 'sha256-ZLXyzZg8jgs3qDZ2gItlCTcdny8nGJy/0Nw8hQV54AE='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -54,6 +54,19 @@ h1{font:400 36px/42px var(--fy);margin:16px 0 12px}
 /* trust panel and its states */
 .panel{background:var(--mor);color:var(--doodh);border-radius:24px;padding:20px;--focus:var(--haldi)}
 .panel p{margin:0}
+.panel>.trust{margin-bottom:12px}
+/* the first screen: no container, the button carries the weight */
+.bare{background:none;color:var(--chai);padding:0;border-radius:0;--focus:var(--chai)}
+.bare .state{gap:8px;justify-items:start}
+.bare .zone{width:100%}
+.bare .primary{background:var(--chai);color:var(--haldi);min-height:60px;font-size:20px}
+.bare .zone-txt .i{color:var(--chai)}
+.quiet{font-weight:500}
+.bare .trustline{font:800 17px/24px var(--fm);margin-bottom:12px;align-items:center}
+.n380{display:none}
+@media (max-width:379px){.w380{display:none}.n380{display:inline}}
+.links .link{display:inline-block;min-height:0;padding:10px 0;line-height:24px}
+.links{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
 .state,.zone{display:grid;gap:12px}
 .panel-title{font:400 24px/30px var(--fy);margin:0}
 .trust{display:grid;gap:12px;justify-items:start}
@@ -86,8 +99,10 @@ label:has(+ input:focus-visible){outline:3px solid var(--focus);outline-offset:3
 .sec{padding-top:32px}
 .sec h2{font:400 24px/30px var(--fy);margin:0 0 12px}
 .sec p{margin:0 0 12px;max-width:62ch}
-.minis{display:flex;gap:14px}
-.minis canvas{display:block;width:100px;height:auto;border-radius:8px}
+.minis{display:flex;gap:10px;margin-top:36px}
+.minis canvas{display:block;flex:1;min-width:0;width:0;height:auto;border-radius:8px}
+.minis canvas:first-child{transform:rotate(-3deg)}
+.minis canvas:last-child{transform:rotate(3deg)}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:16px;counter-reset:s}
 .steps li{display:grid;grid-template-columns:40px 1fr;gap:12px;counter-increment:s;line-height:24px}
 .steps li::before{content:counter(s);display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--chai);color:var(--haldi);font:400 22px/1 var(--fy)}
@@ -204,10 +219,12 @@ footer p{margin:0 0 4px}
 h1{font-size:60px;line-height:64px;margin:0 0 16px}
 .lead{font-size:21px;line-height:32px;max-width:28em;margin-bottom:28px}
 .panel{padding:32px}
+.bare{padding:0}
 .state,.zone{gap:16px}
 .panel-title{font-size:28px;line-height:34px}
 .trust{grid-template-columns:56px 1fr;align-items:center;gap:16px}
 .zone{border:3px dashed var(--haldi);border-radius:16px;padding:20px 24px}
+.bare .zone{border-color:var(--chai);padding:24px}
 .auto{width:auto;padding:0 28px}
 .field .btn{flex:none}
 .fan{position:relative;height:756px}
@@ -279,22 +296,15 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
   <h1>Where did all your paisa go in 2026?</h1>
   <p class="lead">Turn your UPI statement into a free spending horoscope.</p>
   <noscript><p class="lead"><b>This page needs JavaScript to read your statement on your device.</b></p></noscript>
-  <div class="panel" id="panel">
+  <div class="panel bare" id="panel">
     <div class="state" data-state="pick">
-      <div class="trust"><svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><rect x="12" y="3" width="24" height="42" rx="5" fill="none" stroke="#FFF5E1" stroke-width="3"/><rect x="17" y="24" width="14" height="11" rx="2" fill="#FFC21A"/><path d="M19.5 24v-3.5a4.5 4.5 0 0 1 9 0V24" fill="none" stroke="#FFC21A" stroke-width="3"/></svg>
-        <h2 class="panel-title" tabindex="-1"><span class="ph">Your statement never leaves this phone</span><span class="dk">Your statement never leaves this computer</span></h2></div>
-      <ul class="checks">
-        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Read inside this page, never uploaded</li>
-        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>No account. Close the tab and it’s all gone.</li>
-        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span class="ph">Works in airplane mode. Try it.</span><span class="dk">Works with Wi-Fi off. Try it.</span></li>
-        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><a href="https://github.com/VallabhSG/kharcha-kundli" target="_blank" rel="noopener noreferrer">Read the exact code this site runs</a></li>
-      </ul>
+      <h2 class="vh panel-title" tabindex="-1">Add your statement</h2>
+      <p class="trustline"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="ph">Never leaves your phone. Works in airplane mode.</span><span class="dk">Never leaves this computer. Works with Wi-Fi off.</span></p>
       <div class="zone">
-        <div class="zone-txt dk"><svg class="i" width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 9l5 5 5-5M4 15v5h16v-5"/></svg><p><b>Drop your statement here</b><span class="small">PDF, CSV or Excel. Locked PDFs are fine.</span></p></div>
+        <div class="zone-txt dk"><svg class="i" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 9l5 5 5-5M4 15v5h16v-5"/></svg><p><b>Drop your statement here</b></p></div>
         <label class="btn primary" for="f1"><span class="ph">Choose my statement</span><span class="dk">Choose a file</span></label><input id="f1" class="vh" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
-        <div class="zone-links"><a class="link" href="?demo">Or see a sample deck first</a><a class="link" href="#find">Don’t have your statement yet? Here’s how to get it.</a></div>
-        <p class="small"><span class="ph">PhonePe, Google Pay, Paytm or your bank’s PDF. Locked PDFs are fine.</span><span class="dk">Works with PhonePe, Google Pay, Paytm or your bank’s PDF.</span></p>
       </div>
+      <p class="links"><a class="link quiet" href="?demo">See a sample<span class="w380"> deck</span></a><span aria-hidden="true">·</span><a class="link quiet" href="#find"><span class="w380">How to get</span><span class="n380">Get</span> your statement</a></p>
     </div>
     <div class="state" data-state="loading" hidden>
       <div class="trust"><svg class="spin" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle class="p" cx="28" cy="10" r="9"/><circle class="p" cx="40.7" cy="15.3" r="9"/><circle class="p" cx="46" cy="28" r="9"/><circle class="p" cx="40.7" cy="40.7" r="9"/><circle class="p" cx="28" cy="46" r="9"/><circle class="p" cx="15.3" cy="40.7" r="9"/><circle class="p" cx="10" cy="28" r="9"/><circle class="p" cx="15.3" cy="15.3" r="9"/><circle cx="28" cy="28" r="8" fill="#FFF5E1"/></svg>
@@ -344,21 +354,34 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
       <p class="small trustline"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="ph">Nothing was uploaded. This all happens on your phone.</span><span class="dk">Nothing was uploaded. This all happens on this computer.</span></p>
     </div>
   </div>
+  <div class="minis ph" id="minis" aria-hidden="true"><canvas width="200" height="356" data-card="3"></canvas><canvas width="200" height="356" data-card="9"></canvas><canvas width="200" height="356" data-card="10"></canvas></div>
 </div>
 <div class="fan dk" id="fan" aria-hidden="true"><div class="fc" data-card="1"></div><div class="fc" data-card="10"></div><div class="fc" data-card="9"></div><div class="fc" data-card="6"></div><div class="fc" data-card="3"></div></div>
 </div>
 
-<section class="sec ph"><h2>Up to 10 cards from one statement</h2><div class="minis" id="minis" aria-hidden="true"><canvas width="200" height="356" data-card="3"></canvas><canvas width="200" height="356" data-card="9"></canvas><canvas width="200" height="356" data-card="10"></canvas></div></section>
-
 <section class="sec"><h2>How it works</h2>
+<p>Up to 10 cards from one statement.</p>
 <ol class="steps">
   <li><span><b>Download your statement</b> from PhonePe, Google Pay, Paytm or your bank.</span></li>
   <li><span class="ph"><b>Choose it here.</b> Your phone reads it in a few seconds.</span><span class="dk"><b>Drop it here.</b> This computer reads it in a few seconds.</span></li>
   <li><span class="ph"><b>Share your cards</b> to Instagram or WhatsApp.</span><span class="dk"><b>Download your cards</b> and post them from your phone.</span></li>
 </ol></section>
 
+<section class="sec"><div class="panel">
+      <div class="trust"><svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><rect x="12" y="3" width="24" height="42" rx="5" fill="none" stroke="#FFF5E1" stroke-width="3"/><rect x="17" y="24" width="14" height="11" rx="2" fill="#FFC21A"/><path d="M19.5 24v-3.5a4.5 4.5 0 0 1 9 0V24" fill="none" stroke="#FFC21A" stroke-width="3"/></svg>
+        <h2 class="panel-title"><span class="ph">Your statement never leaves this phone</span><span class="dk">Your statement never leaves this computer</span></h2></div>
+      <ul class="checks">
+        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>Read inside this page, never uploaded</li>
+        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>No account. Close the tab and it’s all gone.</li>
+        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span class="ph">Works in airplane mode. Try it.</span><span class="dk">Works with Wi-Fi off. Try it.</span></li>
+        <li><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><a href="https://github.com/VallabhSG/kharcha-kundli" target="_blank" rel="noopener noreferrer">Read the exact code this site runs</a></li>
+      </ul>
+</div></section>
+
 <div class="two">
 <section class="sec" id="find"><h2>How do I get my statement?</h2>
+  <p><b>Don’t have your statement yet? Here’s how to get it.</b></p>
+  <p>Works with PhonePe, Google Pay, Paytm or your bank’s PDF. PDF, CSV or Excel files. Locked PDFs are fine.</p>
   <p>Pick the full year: 1 Jan to today. A shorter statement gives a shorter kundli.</p>
   <details open><summary>PhonePe</summary><p>History → Download Statement → pick every month from January → Proceed</p><p>If the PDF is locked, the password is usually your 10-digit mobile number.</p></details>
   <details><summary>Google Pay</summary><p>See transaction history → ⋮ → Get statement → pick the longest period → Continue</p><p>If it offers only part of the year, download the rest too and add both files.</p><p>The PDF usually has no password.</p></details>
@@ -1208,6 +1231,7 @@ const panel = $('#panel');
 let job = null, destroying = null;
 function setState(name, focus = true) {
   for (const el of panel.children) el.hidden = el.dataset.state !== name;
+  panel.classList.toggle('bare', name === 'pick'); // the first screen has no teal container; the task states keep it
   if (focus) panel.querySelector(`[data-state=${name}] .panel-title`).focus();
 }
 function cancelJob() {
