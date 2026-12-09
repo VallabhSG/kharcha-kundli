@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BczrUY887xpxmgtqZB4rYDlknpnrSaJfUhVvgSvxK1w='; style-src 'sha256-Dz1BzMyhYqzqeHb0BSvyHUJJVBJeeccfef44Bd0JOWY='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-org1idhxPe080UpMFlvwXzI/t3sRKib5dT4oKQH/02k='; style-src 'sha256-2l6EoO05HplstT2O6/W+EVYdiYVCfyc7mI90bNGFHxY='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -111,8 +111,10 @@ footer p{margin:0 0 4px}
 #viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--raat);color:var(--doodh);--focus:var(--haldi);overflow:auto;overscroll-behavior:contain}
 #viewer::backdrop{background:var(--raat)}
 #viewer:focus{outline:none}
-.story{--w:min(100%,calc((100vh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 9 / 16));width:var(--w);margin:0 auto;padding-top:env(safe-area-inset-top)}
-@supports (height:100dvh){.story{--w:min(100%,calc((100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 9 / 16))}}
+.named .story{--bar:128px}
+.named .bar{padding-top:8px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.story{--w:min(100%,calc((100vh - var(--bar,100px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 9 / 16));width:var(--w);margin:0 auto;padding-top:env(safe-area-inset-top)}
+@supports (height:100dvh){.story{--w:min(100%,calc((100dvh - var(--bar,100px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 9 / 16))}}
 .stage{position:relative;aspect-ratio:9/16;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .progress{position:absolute;top:6px;left:6px;right:6px;display:flex;gap:4px;padding:4px;border-radius:6px;background:rgb(15 27 54/.7);pointer-events:none}
@@ -123,8 +125,12 @@ footer p{margin:0 0 4px}
 .paused .progress .now i,.hold .progress .now i,.away .progress .now i{animation-play-state:paused}
 /* card 9's 5 s timer starts only after its reveal; slot 11's segment is dotted while sealed */
 .revealing .progress .now i,.guessing .progress .now i{animation:none}
-.chip{position:absolute;top:28px;left:12px;min-height:36px;padding:0 14px;border-radius:999px;border:2px solid var(--doodh);background:rgb(15 27 54/.7);color:var(--doodh);font:800 14px/1 var(--fm);cursor:pointer}
-.guess{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);display:grid;gap:10px;padding:20px;border-radius:16px;background:var(--doodh);color:var(--chai);--focus:var(--chai);text-align:center;box-shadow:0 8px 24px rgb(0 0 0/.3)}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;background:none;border:0;padding:0;color:var(--doodh);font:800 16px/1 var(--fm);cursor:pointer}
+.switch::before{content:"";flex:none;width:40px;height:24px;border-radius:12px;border:2px solid var(--doodh);background:radial-gradient(circle at 10px 50%,var(--doodh) 7px,transparent 8px)}
+.switch[aria-checked=true]::before{border-color:var(--haldi);background:radial-gradient(circle at 26px 50%,var(--chai) 7px,transparent 8px),var(--haldi)}
+.guess{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:rgb(15 27 54/.45)}
+.stage .icon-btn,.progress{z-index:1}
+.guess-in{width:100%;display:grid;gap:10px;padding:20px;border-radius:16px;background:var(--doodh);color:var(--chai);--focus:var(--chai);text-align:center;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .guess p{margin:0}
 .guess-q{font:800 20px/1.3 var(--fm)}
 .guess-opts{display:grid;gap:8px}
@@ -136,7 +142,8 @@ footer p{margin:0 0 4px}
 .toast span{flex:1;min-width:10em}
 .toast .link{font-size:14px;color:var(--doodh)}
 .stage .toast{position:absolute;left:12px;right:12px;bottom:10px}
-dialog>.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(calc(100% - 24px),420px)}
+.end .toast{order:5;max-width:420px;margin:0 0 12px}
+.end .toast:not(.on){display:none}
 
 @keyframes fill{to{transform:none}}
 .tap{position:absolute;top:64px;bottom:0;border:0;background:transparent;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -150,7 +157,9 @@ dialog>.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);wid
 .i-play,.paused .i-pause{display:none}
 .paused .i-play{display:block}
 .hint{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:999px;background:rgb(15 27 54/.85);font:800 14px/1.3 var(--fm);white-space:nowrap;pointer-events:none}
-.bar{display:flex;gap:12px;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+.bar .switch{grid-column:1/-1}
+.noshare .bar [data-act=save]{grid-column:1/-1}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
 .noshare [data-act=share]{display:none!important}
 .noshare .bar [data-act=save]{background:var(--haldi);color:var(--chai);border-color:var(--chai)}
 /* end screen */
@@ -164,8 +173,8 @@ dialog>.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);wid
 .nudge{flex-wrap:wrap;margin-bottom:12px}
 .nudge p{flex:1;min-width:14em;font:800 16px/1.3 var(--fm)}
 .nudge .btn{margin-top:0}
-.fc-row{order:3;display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;background:rgb(255 245 225/.08);margin:0 0 24px}
-.fc-row canvas{display:block;width:72px;height:128px;border-radius:6px;flex:none}
+.fc-row{order:3;display:flex;gap:12px;align-items:center;padding:10px;border-radius:16px;background:rgb(255 245 225/.08);margin:0 0 24px}
+.fc-row canvas{display:block;width:56px;height:100px;border-radius:6px;flex:none}
 .fc-row p{margin:0}
 .fc-t{font:800 16px/1.3 var(--fm)}
 .fc-row .btn{width:auto;min-height:44px;font-size:16px;margin-top:8px}
@@ -281,8 +290,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
         <div class="zone-txt dk"><svg class="i" width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 9l5 5 5-5M4 15v5h16v-5"/></svg><p><b>Drop your statement here</b><span class="small">PDF, CSV or Excel. Locked PDFs are fine.</span></p></div>
         <label class="btn primary" for="f1"><span class="ph">Choose my statement</span><span class="dk">Choose a file</span></label><input id="f1" class="vh" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
         <div class="zone-links"><a class="link" href="?demo">Or see a sample deck first</a><a class="link" href="#find">Don’t have your statement yet? Here’s how to get it.</a></div>
-        <p class="small">Works with PhonePe, Google Pay, Paytm or your bank’s PDF.</p>
-        <p class="small ph">PDF, CSV or Excel file. Locked PDFs are fine, you’ll be asked for the password.</p>
+        <p class="small"><span class="ph">PhonePe, Google Pay, Paytm or your bank’s PDF. Locked PDFs are fine.</span><span class="dk">Works with PhonePe, Google Pay, Paytm or your bank’s PDF.</span></p>
       </div>
     </div>
     <div class="state" data-state="loading" hidden>
@@ -380,8 +388,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <button class="tap prev" type="button" data-act="prev" aria-label="Previous card"></button>
     <button class="tap next" type="button" data-act="next" aria-label="Next card"></button>
     <p class="hint ph" id="hint">Tap right for next, hold to pause</p>
-    <button class="chip" type="button" data-act="hidename" id="hide-name" hidden>Hide name</button>
-    <div class="guess" id="guess" hidden><p class="small">Quick guess first</p><p class="guess-q" id="guess-q"></p><div class="guess-opts" id="guess-opts"></div><button class="link" type="button" data-act="skipguess">Skip the guess</button></div>
+    <div class="guess" id="guess" hidden><div class="guess-in"><p class="small">Quick guess first</p><p class="guess-q" id="guess-q"></p><div class="guess-opts" id="guess-opts"></div><button class="link" type="button" data-act="skipguess">Skip the guess</button></div></div>
   </div>
   <button class="icon-btn vclose dk" type="button" data-act="close" aria-label="Close cards"><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button class="navb prev dk" type="button" data-act="prev" id="prev-dk" aria-label="Previous card"><svg class="i" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -393,11 +400,13 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <button class="btn primary" type="button" data-act="save"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Download card</button>
     <button class="btn secondary" type="button" data-act="all"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8l4 4 4-4M4 16h16M6 20h12"/></svg><span class="all-label" aria-live="polite">Download all cards</span></button>
     <p class="small" id="all-note" hidden>Your browser may ask to allow multiple downloads.</p>
-    <button class="link" type="button" data-act="share">Share card</button>
+    <button class="btn secondary" type="button" data-act="share"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>Share card</button>
+    <button class="switch name-sw" type="button" role="switch" aria-checked="false" data-act="hidename" hidden>Show name</button>
     <div class="rail-hint"><svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><p><b>Posting to Instagram?</b> Download the cards, then move them to your phone with AirDrop or Quick Share, or send them to yourself on WhatsApp Web.</p></div>
     <p class="keys"><span><kbd>←</kbd> <kbd>→</kbd> move</span><span><kbd>Space</kbd> pause</span><span><kbd>Esc</kbd> close</span></p>
   </aside>
   <div class="bar ph">
+    <button class="switch name-sw" type="button" role="switch" aria-checked="false" data-act="hidename" hidden>Show name</button>
     <button class="btn primary" type="button" data-act="share"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>Share card</button>
     <button class="btn secondary" type="button" data-act="save"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Save image</button>
   </div>
@@ -411,7 +420,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
       <p class="fig" id="end-fig" tabindex="-1"></p>
       <p class="line" id="end-line"></p>
       <div class="fc-row nudge" id="nudge-row" hidden><p id="nudge-text"></p><label class="btn secondary" for="f5">Add another statement</label><input id="f5" class="vh" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div>
-      <div class="fc-row" id="fc-row"><canvas id="fc-mini" width="192" height="342" aria-hidden="true"></canvas><div><p class="fc-t" id="fc-t"></p><p class="small" id="fc-q"></p><p class="small" id="fc-s"></p><button class="btn secondary" type="button" data-act="fcgo" id="fc-btn"></button></div></div>
+      <div class="fc-row" id="fc-row"><canvas id="fc-mini" width="192" height="342" aria-hidden="true"></canvas><div><p class="fc-t" id="fc-t"></p><p class="small dk" id="fc-q"></p><p class="small dk" id="fc-s"></p><button class="btn secondary" type="button" data-act="fcgo" id="fc-btn"></button></div></div>
       <div class="end-acts">
         <div class="row"><button class="btn secondary dk" type="button" data-act="all"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8l4 4 4-4M4 16h16M6 20h12"/></svg><span class="all-label" aria-live="polite">Download all cards</span></button><button class="btn secondary" type="button" data-act="replay"><span class="ph">Share my cards</span><span class="dk">Watch again</span></button><button class="btn secondary ph" type="button" data-act="shareall" id="share-all" hidden>Share all cards</button></div>
         <button class="link" type="button" data-act="restart">Start over</button>
@@ -691,7 +700,7 @@ const HOOK = {
 };
 const peakHook = h => h >= 5 && h <= 8 ? 'Up before the city, with chai-and-breakfast energy.' : h >= 9 && h <= 17 ? 'Office hours, but make it UPI.'
   : h >= 18 && h <= 20 ? 'Evening snacks hit different.' : 'Night owl with a QR code.';
-const ARCH = 'M216 1330V720C216 560 420.12 462 540 392C659.88 462 864 560 864 720V1330Z';
+const ARCH = 'M216 1290V720C216 560 420.12 462 540 392C659.88 462 864 560 864 720V1290Z';
 const STARS = [[300, 600], [780, 600], [286, 985], [794, 985], [540, 452]];
 
 // ---- the 10 cards (CLAUDE.md, Cards). `when` is the Shows-when rule. Each draws on a 1080×1920 context and returns its words for screen readers. Copy: docs/copy.md, variant A. ----
@@ -798,18 +807,18 @@ const CARDS = [
     text(c, head, {x: 540, y: 312, y2: 254, f: F.M8, size: 63, min: owner ? 54 : 48, lines: 2, wmax: 54, wmin: 44, step: 58, balance: true, color: K.haldi, align: 'center'}); // 2 lines for a long name or a part-year period
     // The arch: haldi to genda for a day type, a starry raat sky for a night type.
     if (night) { c.fillStyle = K.raat; c.fill(new Path2D(ARCH)); c.fillStyle = K.haldi; for (const [x, y] of STARS) dot(c, x, y, 6); }
-    else { const g = c.createLinearGradient(0, 392, 0, 1330); g.addColorStop(0, K.haldi); g.addColorStop(1, K.genda); c.fillStyle = g; c.fill(new Path2D(ARCH)); }
-    c.strokeStyle = night ? K.haldi : K.neel; c.lineWidth = 6; c.stroke(new Path2D('M244 1302V726C244 578 430.48 498 540 428C649.52 498 836 578 836 726V1302Z'));
+    else { const g = c.createLinearGradient(0, 392, 0, 1290); g.addColorStop(0, K.haldi); g.addColorStop(1, K.genda); c.fillStyle = g; c.fill(new Path2D(ARCH)); }
+    c.strokeStyle = night ? K.haldi : K.neel; c.lineWidth = 6; c.stroke(new Path2D('M244 1262V726C244 578 430.48 498 540 428C649.52 498 836 578 836 726V1262Z'));
     rangoli(c, 540, 700, 227, s); // the hero: about 70% of the arch's width, with the year below it
     text(c, s.year, {x: 540, y: 1090, f: F.Y, size: 200, min: 150, width: 560, color: night ? K.haldi : K.neel, align: 'center'});
     text(c, BRAND, {x: 540, y: 1175, f: F.Y, size: 76, min: 60, width: 560, color: ink, align: 'center'});
     const period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate) : '';
-    if (period) text(c, period, {x: 540, y: 1250, f: F.M5, size: 42, color: ink, align: 'center'});
+    if (period) text(c, period, {x: 540, y: 1228, f: F.M5, size: 42, color: ink, align: 'center'});
     // copy.md's rangoli line C fits one line under the arch; the bank fallback keeps its first sentence for the same reason.
     const line = partYear(s) ? 'Your spending rangoli: 24 hours, 7 days, all yours.' : hasHours(s) ? 'Every petal is an hour of your year.' : 'Drawn from your own days and payments.';
-    text(c, line, {x: 540, y: 1398, f: F.M5, size: 42, color: K.doodh, align: 'center'});
+    text(c, line, {x: 540, y: 1352, f: F.M5, size: 42, color: K.doodh, align: 'center'});
     const kicker = firstLine(s);
-    if (kicker) text(c, kicker, {x: 540, y: 1478, f: F.M8, size: 54, lines: 2, step: 66, balance: true, color: K.doodh, align: 'center'});
+    if (kicker) text(c, kicker, {x: 540, y: 1430, f: F.M8, size: 54, lines: 2, step: 66, balance: true, color: K.doodh, align: 'center'});
     return `${head}${period ? ', ' + period : ''}. ${line} ${kicker}`;
   }},
   {n: 2, slug: 'total', name: 'Total', draw(c, s, view) {
@@ -820,7 +829,8 @@ const CARDS = [
     const react = typeof view === 'string' && view !== '?';
     if (react) text(c, view, {x: 96, y: 312, y2: 256, f: F.M8, size: 54, min: 48, lines: 2, wmax: 50, wmin: 40, k: 1.15, color: K.chai});
     else lead(c, 'You made', K.chai);
-    text(c, view === '?' ? '?' : num(s.count), {x: 96, y: 596, f: F.Y, size: 288, min: 144, color: K.chai});
+    if (view === '?') return ''; // guess mode (design.md D9): ground, band, lead and footer only
+    text(c, num(s.count), {x: 96, y: 596, f: F.Y, size: 288, min: 144, color: K.chai});
     text(c, `UPI payments in ${spanOf(s)}`, {x: 96, y: 716, f: F.M8, size: 63, min: 48, color: K.chai});
     text(c, 'and spent', {x: 96, y: 880, f: F.M8, size: 63, color: K.chai});
     text(c, inr(s.total), {x: 96, y: 1040, f: F.Y, size: 144, min: 96, color: K.chai});
@@ -996,7 +1006,7 @@ const CARDS = [
       c.globalAlpha = 1 - pt; text(c, lines[Math.min(4, Math.floor(Math.max(0, t) / 480))], {x: 540, y: 966, f: F.M5, size: 42, color: K.chai, align: 'center'});
     }
     c.globalAlpha = pt;
-    text(c, traits, {x: 540, y: 966 + 16 * (1 - pt), f: F.M8, size: 42, color: K.chai, align: 'center'});
+    text(c, traits, {x: 540, y: 966 + 16 * (1 - pt), f: F.M8, size: 48, min: 40, color: K.chai, align: 'center'});
     c.globalAlpha = pn;
     text(c, name, {x: 540, y: 1120 + 24 * (1 - pn), y2: 1070 + 24 * (1 - pn), f: F.Y, size: 144, min: 108, lines: 2, wmax: 104, wmin: 84, color: K.chai, align: 'center'});
     c.globalAlpha = pl;
@@ -1116,8 +1126,10 @@ function forecastPick(s) {
 const sneakPeek = s => PEEK + firstSentence(forecastPick(s).free);
 // Each line gets the planet it names (Mercury, Venus and Neptune borrow the comet, Mars and Saturn shapes); none named: the stars.
 const PLANET_NAME = l => (l.match(/Jupiter|Saturn|Mars|Venus|Mercury|Neptune|Moon|Sun|Comet/) || ['Your stars'])[0];
-const PLANET_SHAPE = {Jupiter: 'jupiter', Saturn: 'saturn', Neptune: 'saturn', Mars: 'mars', Venus: 'mars', Mercury: 'comet', Comet: 'comet', Moon: 'moon', Sun: 'sun', 'Your stars': 'comet'};
+const PLANET_SHAPE = {Jupiter: 'jupiter', Saturn: 'saturn', Neptune: 'saturn', Mars: 'mars', Venus: 'mars', Mercury: 'mercury', Comet: 'comet', Moon: 'moon', Sun: 'sun', 'Your stars': 'stars'};
 const PLANET = {
+  mercury: c => { c.fillStyle = K.doodh; dot(c, 0, 0, 22); c.strokeStyle = K.haldi; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, 30, 0, 2 * Math.PI); c.stroke(); },
+  stars: c => { c.fillStyle = K.haldi; c.fill(sparkle(-16, 6, 18)); c.fill(sparkle(18, -14, 12)); c.fill(sparkle(20, 18, 8)); },
   sun: c => { c.strokeStyle = K.doodh; c.lineWidth = 6; c.lineCap = 'round'; for (let i = 0; i < 8; i++) { const a = rad(45 * i); c.beginPath(); c.moveTo(40 * Math.cos(a), 40 * Math.sin(a)); c.lineTo(56 * Math.cos(a), 56 * Math.sin(a)); c.stroke(); } c.lineCap = 'butt'; c.fillStyle = K.haldi; dot(c, 0, 0, 30); },
   moon: (c, g) => { c.fillStyle = K.haldi; dot(c, 0, 0, 44); c.fillStyle = g; dot(c, 18, -14, 36); },
   saturn: c => { c.fillStyle = K.doodh; dot(c, 0, 0, 34); c.strokeStyle = K.haldi; c.lineWidth = 7; c.beginPath(); c.ellipse(0, 0, 62, 16, rad(-18), 0, 2 * Math.PI); c.stroke(); },
@@ -1430,7 +1442,8 @@ function show(i) {
   placeToast();
   // the forecast hint: 1.5 s after card 10 first shows, while sealed, once per session
   if (card.n === 10 && !forecastUnlocked) setTimeout(() => { if (!forecastUnlocked && V.s) hint('Share or download any card to unlock your 2027 forecast.'); }, 1500);
-  $('#hide-name').hidden = card.n !== 3 && card.n !== 8 && !(card.n === 1 && V.s.first?.name && V.s.first.person); if (!$('#hide-name').hidden) $('#hide-name').textContent = nameShown(card.n, V.s) ? 'Hide name' : 'Show name';
+  const sw = card.n === 3 || card.n === 8 || !!(card.n === 1 && V.s.first?.name && V.s.first.person);
+  dlg.classList.toggle('named', sw); $$('.name-sw').forEach(b => { b.hidden = !sw; b.setAttribute('aria-checked', sw && nameShown(card.n, V.s)); });
   bars.replaceChildren(...V.cards.map((k, n) => {
     const seg = document.createElement('span');
     seg.className = (n < i ? 'done' : n === i ? 'now' : '') + (k === SLOT11 && !forecastUnlocked ? ' sealed' : '');
@@ -1540,7 +1553,7 @@ async function cardBlob(card) {
 function unlock() {
   if (forecastUnlocked) return;
   forecastUnlocked = true; V.flipPending = true; V.files = null;
-  toast(2, 'Your 2027 forecast is unlocked. Swipe to the end.', 'See it', () => { if (story.hidden) openViewer(V.s, V.cards.length - 1); else show(V.cards.length - 1); });
+  toast(2, end.hidden ? 'Your 2027 forecast is unlocked. Swipe to the end.' : 'Your 2027 forecast is unlocked.', 'See it', () => { if (story.hidden) openViewer(V.s, V.cards.length - 1); else show(V.cards.length - 1); });
   if (!story.hidden && V.cards[V.i] === SLOT11) show(V.i);
   else { const seg = bars.children[V.cards.length - 1]; if (seg) seg.classList.remove('sealed'); }
   if (!end.hidden) { fcRow(); prepareAll(); }
@@ -1571,7 +1584,7 @@ function hideToast() {
 function clearToasts() { clearTimeout(Q.t); Q.cur = null; Q.q = []; $('#toast').classList.remove('on'); }
 $('#toast').addEventListener('click', () => { const act = Q.cur?.act; hideToast(); act?.(); });
 // Phones: inside the card stage, below the footer. Desktop: under the rail's Share link. End screen: the bottom of the dialog.
-function placeToast() { const el = $('#toast'); if (!end.hidden) dlg.append(el); else if (desk.matches) $('.rail [data-act=share]').after(el); else stage.append(el); }
+function placeToast() { const el = $('#toast'); if (!end.hidden) $('.end-acts').before(el); else if (desk.matches) $('.rail .name-sw').after(el); else stage.append(el); }
 desk.addEventListener('change', placeToast);
 // copy.md "Share caption": shares send the image only (iOS drops images sent with text, WebKit 251500), so the caption
 // goes to the clipboard in the same tap. If the clipboard refuses, a button offers it again; failing that, the toast shows it.
@@ -1600,7 +1613,7 @@ bars.addEventListener('animationend', () => show(V.i + 1));
 function fcRow() {
   if (!V.s) return;
   paint($('#fc-mini'), SLOT11, V.s, V.owner);
-  $('#fc-t').textContent = forecastUnlocked ? 'Your 2027 Kharcha Forecast is ready' : 'Your 2027 Kharcha Forecast is sealed';
+  $('#fc-t').textContent = forecastUnlocked ? 'Your 2027 Kharcha Forecast is ready' : 'Your 2027 forecast is sealed.';
   $('#fc-q').textContent = sneakPeek(V.s); $('#fc-q').hidden = forecastUnlocked;
   $('#fc-s').textContent = 'Share or download any card for the full forecast.'; $('#fc-s').hidden = forecastUnlocked;
   $('#fc-btn').textContent = forecastUnlocked ? 'See your forecast' : 'Share a card';
@@ -1616,7 +1629,7 @@ async function shareAll() {
   copyCaption(caption(V.cards[0], V.s));
   const files = V.files || await renderAll();
   if (!files) return;
-  try { await navigator.share({files}); unlock(); } catch (e) { if (e.name !== 'AbortError') toast(1, 'Your phone can’t share them all at once. Share them one by one.'); }
+  try { await navigator.share({files}); unlock(); } catch (e) { if (e.name !== 'AbortError') toast(1, 'Your phone can’t share them all at once.', 'Save all', saveAll); }
 }
 async function shareCard() {
   stopAnim(); setPaused(true);
@@ -1681,7 +1694,7 @@ dlg.addEventListener('click', e => {
 });
 // Press and hold the card for 250 ms to pause; releasing resumes and doesn't navigate.
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('.icon-btn, .chip, .guess, .toast')) return;
+  if (e.target.closest('.icon-btn, .guess, .toast')) return;
   held = false; clearTimeout(holdT);
   holdT = setTimeout(() => { held = true; dlg.classList.add('hold'); }, 250);
 });
@@ -1697,7 +1710,7 @@ dlg.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => dlg.classList.toggle('away', document.hidden));
 dlg.addEventListener('close', () => {
   stopAnim(); clearToasts();
-  V.s = null; V.files = null; endGuess(); $('#hide-name').hidden = true;
+  V.s = null; V.files = null; endGuess(); dlg.classList.remove('named');
   for (const k in nameFlip) delete nameFlip[k]; V.owner = ''; V.cards = []; V.blob = null;
   cv.width = back.width = 1080;
   $('#f1').focus();
@@ -1721,7 +1734,12 @@ fontsReady.then(() => {
   };
   drawFan(); desk.addEventListener('change', drawFan);
   // ?demo plays the sample year; ?demo=2 plays the contrasting one (a Daily Commuter), for reels and tests.
-  if (params.has('demo')) openViewer(params.get('demo') === '2' && typeof SAMPLE_STATS_ALT !== 'undefined' ? SAMPLE_STATS_ALT : SAMPLE_STATS, 0, '');
+  if (params.has('demo')) {
+    openViewer(params.get('demo') === '2' && typeof SAMPLE_STATS_ALT !== 'undefined' ? SAMPLE_STATS_ALT : SAMPLE_STATS, 0, '');
+    // ?demo&at=N jumps to the Nth card, or at=end to the end screen, with the guess and the reveal already done (for shots and reels)
+    const at = params.get('at'), n = Number(at);
+    if (at === 'end' || (Number.isInteger(n) && n >= 1 && n <= V.cards.length)) { V.guessed = V.revealed = true; if (at === 'end') showEnd(); else show(n - 1); }
+  }
 });
 }
 </script>
