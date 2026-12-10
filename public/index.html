@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The privacy promise. connect-src 'none' means this page cannot send anything anywhere. After editing the inline style or script: node tools/csp.js --write, then --check. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wextsFYEyJ4awYXSLPy+lcvWVGq0w+K9HIiBNzmomdA='; style-src 'sha256-8PV2LHYDjWtSC0XlT7nxoNt/tpIX7wz0fqSPV043zRI='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-2tLPe3rZlvbbHlV9wkK/l2LvAC2bQxm7xUpDLBm1fNE='; style-src 'sha256-PXEQ6ol/w8f4c366Zl9qYtA+WV3fB/Bbc7Ob71PHkog='; font-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Kharcha Kundli: your UPI year in cards, nothing uploaded</title>
 <meta name="description" content="Turn your PhonePe, Google Pay, Paytm or bank statement into year-end story cards. The file is read in your browser and never uploaded.">
@@ -177,8 +177,12 @@ footer p{margin:0 0 4px}
 .bar .btn{white-space:nowrap}
 @media (max-width:379px){.bar .btn{font-size:16px;gap:6px;padding:0 8px}}
 .bar .switch{grid-column:1/-1}
+.bar .name-sw[hidden]{display:flex!important;visibility:hidden} /* holds the row; still out of focus and the a11y tree */
+.cap-note{grid-column:1/-1;margin:0;font:800 14px/20px var(--fm);color:var(--doodh);text-align:center;text-wrap:balance} /* wraps rather than cut off */
+.end-acts .cap-note{margin:8px 0 -6px;text-align:left}
 .noshare .bar [data-act=save]{grid-column:1/-1}
-.bar{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+/* the share bar spans the screen (up to 440px), centred: on short screens the card narrows below the buttons' one-line width */
+.bar{background:var(--raat);box-sizing:border-box;width:min(100vw,440px);margin-left:calc(50% - min(50vw,220px));display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
 .noshare [data-act=share]{display:none!important}
 .noshare .bar [data-act=save]{background:var(--haldi);color:var(--chai);border-color:var(--chai)}
 /* end screen */
@@ -452,6 +456,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
     <p class="keys"><span><kbd>←</kbd> <kbd>→</kbd> move</span><span><kbd>Space</kbd> pause</span><span><kbd>Esc</kbd> close</span></p>
   </aside>
   <div class="bar ph">
+    <p class="cap-note">Copies caption and link. Paste in chat or story.</p>
     <button class="switch name-sw" type="button" role="switch" aria-checked="false" data-act="hidename" hidden>Show name</button>
     <button class="btn primary" type="button" data-act="share"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>Share card</button>
     <button class="btn secondary" type="button" data-act="save"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Save image</button>
@@ -468,6 +473,7 @@ kbd{font:800 14px/1 var(--fm);padding:3px 8px;border:2px solid rgb(255 245 225/.
       <div class="fc-row nudge" id="nudge-row" hidden><p id="nudge-text"></p><label class="btn secondary" for="f5">Add another statement</label><input id="f5" class="vh" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div>
       <div class="fc-row" id="fc-row"><canvas id="fc-mini" width="192" height="342" aria-hidden="true"></canvas><div><p class="fc-t" id="fc-t"></p><p class="small dk" id="fc-q"></p><p class="small dk" id="fc-s"></p><button class="btn secondary" type="button" data-act="fcgo" id="fc-btn"></button></div></div>
       <div class="end-acts">
+        <p class="cap-note ph">Copies caption and link. Paste in chat or story.</p>
         <div class="row"><button class="btn secondary dk" type="button" data-act="all"><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8l4 4 4-4M4 16h16M6 20h12"/></svg><span class="all-label" aria-live="polite">Download all cards</span></button><button class="btn secondary" type="button" data-act="replay"><span class="ph">Share my cards</span><span class="dk">Watch again</span></button><button class="btn secondary ph" type="button" data-act="shareall" id="share-all" hidden>Share all cards</button></div>
         <button class="link" type="button" data-act="restart">Start over</button>
         <p class="small trustline"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Close this tab and your statement data is gone.</p>
@@ -752,15 +758,29 @@ const ICON3 = {
 const glyph3 = (c, draw) => { c.save(); c.translate(216, 1090); c.scale(1.15, 1.15); draw(c); c.restore(); };
 // Data bands (design.md §4, copy.md "Data-band hooks"): each band changes one drawn thing and one line.
 const HOOK = {
-  books: ['One ledger is plenty. You pay when it matters.', 'A payment or two a day, two ledgers, neatly kept.',
-    'Three ledgers deep. Your thumb knows the QR by heart.', 'Four ledgers and counting. Scan, pay, repeat.'],
-  moon: ['A crescent of cravings. Just the odd late treat.', 'Half moon. You and late nights get along fine.',
-    'Nearly a full moon of midnight cravings.', 'Full moon. Your late-night self knows every menu.'],
-  garland: ['Short and sweet. The garland has room to grow.', 'Over a week without a break. The garland is filling up.',
-    'A month and more, every single day. Full garland.', 'Over 100 days straight. The garland ran out of room.'],
+  books: ['One ledger. Saturn approves: you pay when it matters.', 'Two ledgers, neatly kept. Mercury runs a tidy desk.',
+    'Three ledgers deep. Your thumb has its own house now.', 'Four ledgers. Even Jupiter wants a calculator.'],
+  moon: ['Rahu drops by now and then. Just the odd late treat.', 'Half moon. Your cravings have their own house now.',
+    'Nearly a full moon. The night menu knows your name.', 'Full moon, full Rahu. Every menu knows you.'],
+  garland: ['Short and sweet. Saturn says keep going.', 'Over a week, no break. Saturn is quietly impressed.',
+    'A month and more, every day. Saturn is taking notes.', '100+ days. Even slow Saturn had to applaud.'],
 };
-const peakHook = h => h >= 5 && h <= 8 ? 'Up before the city, with chai-and-breakfast energy.' : h >= 9 && h <= 17 ? 'Office hours, but make it UPI.'
-  : h >= 18 && h <= 20 ? 'Evening snacks hit different.' : 'Night owl with a QR code.';
+// copy.md "G16 fun pass" (master's picks, 2026-12-09): the leads, heads and captions in one place, so a swap is one line.
+const FUN = {
+  head1: span => `Your ${span} kundli is out. The planets have notes.`,
+  head1Named: (owner, span) => `${owner}’s ${span} kundli is out. The planets have notes.`,
+  chhutta: 'Your thumb is the busiest planet in your chart.',
+  lead3: 'Your money house belongs to', lead3Person: 'Your #1 spot',
+  lead4: 'Strongest bond in your chart',
+  lead9: 'The planets have spoken. You’re',
+  head10: span => `Your ${span}, audited by Saturn`,
+  head10Named: (owner, span) => `${owner}’s ${span}, audited by Saturn`,
+  caption: span => `My ${span} kundli is out. The planets have notes. Yours? kharchakundli.in #KharchaKundli`,
+  caption10: span => `Saturn audited my ${span}. Get yours audited: kharchakundli.in #KharchaKundli`,
+  captionForecast: 'The stars wrote my 2027 forecast. Get yours: kharchakundli.in #KharchaKundli',
+};
+const peakHook = h => h >= 5 && h <= 8 ? 'The Sun rises, and so does your UPI.' : h >= 9 && h <= 17 ? 'Mercury rules office hours. So does your QR.'
+  : h >= 18 && h <= 20 ? 'Sunset puts snacks in your 5th house of joy.' : 'Night owl with a QR code.';
 const ARCH = 'M216 1290V720C216 560 420.12 462 540 392C659.88 462 864 560 864 720V1290Z';
 const STARS = [[300, 600], [780, 600], [286, 985], [794, 985], [540, 452]];
 
@@ -768,20 +788,20 @@ const STARS = [[300, 600], [780, 600], [286, 985], [794, 985], [540, 452]];
 // The 16 spending types: [name, reveal line 1, reveal line 2] by type.code (copy.md, "Spending types").
 // Same habits, opposite clock (copy.md "Best match"): [match line, reason], keyed by type.code.
 const MATCH = {
-  'day-steady-people-chhutta': ['Your perfect evening chai partner: The Hangout Anchor', 'Morning chai with you, evening chai with them.'],
+  'day-steady-people-chhutta': ['Your perfect evening chai partner: The Late-Night Chai Captain', 'Morning chai with you, evening chai with them.'],
   'night-steady-people-chhutta': ['Your perfect morning chai partner: The Chai Stall Regular', 'Evening chai with you, morning chai with them.'],
-  'day-steady-people-bada': ['Your perfect bill-paying ally: The Settle-Up Star', 'Two people who never leave a bill unpaid.'],
+  'day-steady-people-bada': ['Your perfect bill-paying ally: The Group Chat Treasurer', 'Two people who never leave a bill unpaid.'],
   'night-steady-people-bada': ['Your perfect bill-paying ally: The Household CFO', 'Two people who never leave a bill unpaid.'],
   'day-steady-brands-chhutta': ['Your perfect night-shift partner: The Midnight Snacker', 'You keep the day on schedule. They keep the night fed.'],
   'night-steady-brands-chhutta': ['Your perfect day-shift partner: The Dabbawala', 'You keep the night fed. They keep the day on schedule.'],
-  'day-steady-brands-bada': ['Your perfect big-buy co-pilot: The Night Bazaar Pro', 'You plan the big buys by day. They close them by night.'],
+  'day-steady-brands-bada': ['Your perfect big-buy co-pilot: The Night-Shift Shopper', 'You plan the big buys by day. They close them by night.'],
   'night-steady-brands-bada': ['Your perfect big-buy co-pilot: The Budget Mantri', 'You close the big buys by night. They plan them by day.'],
   'day-bursty-people-chhutta': ['Your perfect split-the-bill partner: The Fifty-Fifty Friend', 'Market mornings with you, nights out with them.'],
-  'night-bursty-people-chhutta': ['Your perfect market-day partner: The Bazaar Hopper', 'Nights out with you, market mornings with them.'],
+  'night-bursty-people-chhutta': ['Your perfect market-day partner: The Chhutta Philanthropist', 'Nights out with you, market mornings with them.'],
   'day-bursty-people-bada': ['Your perfect celebration partner: The Wedding Season Banker', 'Together, you two have every wedding covered.'],
-  'night-bursty-people-bada': ['Your perfect celebration partner: The Festival Giver', 'Together, you two have every wedding covered.'],
+  'night-bursty-people-bada': ['Your perfect celebration partner: The Favourite Relative', 'Together, you two have every wedding covered.'],
   'day-bursty-brands-chhutta': ['Your perfect after-dark treat partner: The Moonlight Craver', 'Your treats by daylight, theirs by moonlight.'],
-  'night-bursty-brands-chhutta': ['Your perfect treat buddy: The Little Treats Explorer', 'Your treats by moonlight, theirs by daylight.'],
+  'night-bursty-brands-chhutta': ['Your perfect treat buddy: The Treat Tourist', 'Your treats by moonlight, theirs by daylight.'],
   'day-bursty-brands-bada': ['Your perfect checkout partner: The 2 AM Checkout Champ', 'You find the sale. They hit checkout at 2 AM.'],
   'night-bursty-brands-bada': ['Your perfect sale-scouting partner: The Sale Season Sniper', 'You hit checkout at 2 AM. They found the sale.'],
 };
@@ -790,14 +810,14 @@ const TYPES = {
   'day-steady-people-bada': ['The Household CFO', 'Maid, tutor, landlord, all paid like clockwork.', 'The house runs smoothly, and you’re the reason.'],
   'day-steady-brands-chhutta': ['The Dabbawala', 'Punctual as Mumbai’s dabbawalas, and as steady.', 'Your favourite shops could set their clocks by you.'],
   'day-steady-brands-bada': ['The Budget Mantri', 'Every big buy planned like it’s Budget Day.', 'Your wallet has a five-year plan, and it’s working.'],
-  'day-bursty-people-chhutta': ['The Bazaar Hopper', 'Quiet weeks, then a market morning where you pay everyone.', 'Every stall you visit goes home a little happier.'],
-  'day-bursty-people-bada': ['The Festival Giver', 'A wedding, a birthday, a festival, and you show up.', 'Everyone remembers who came through for them.'],
-  'day-bursty-brands-chhutta': ['The Little Treats Explorer', 'Some weeks are quiet. Then comes a festival of small treats.', 'You turn an ordinary afternoon into a mini festival.'],
+  'day-bursty-people-chhutta': ['The Chhutta Philanthropist', 'Quiet weeks, then a market morning where everyone gets paid.', 'Every stall you visit goes home a little happier.'],
+  'day-bursty-people-bada': ['The Favourite Relative', 'A wedding, a birthday, a festival, and you show up.', 'Everyone remembers who came through for them.'],
+  'day-bursty-brands-chhutta': ['The Treat Tourist', 'Some weeks are quiet. Then comes a festival of small treats.', 'An ordinary afternoon, upgraded with a small treat.'],
   'day-bursty-brands-bada': ['The Sale Season Sniper', 'Months of calm, then one perfect sale-season strike.', 'The discount banner never stood a chance.'],
-  'night-steady-people-chhutta': ['The Hangout Anchor', 'The hangout doesn’t really start until you arrive.', 'Chai, gossip and small change, night after night.'],
-  'night-steady-people-bada': ['The Settle-Up Star', 'Every tab settled by night. Nobody is left waiting.', 'Friends trust you with the split, and with good reason.'],
+  'night-steady-people-chhutta': ['The Late-Night Chai Captain', 'The late-night chai round never starts without you.', 'Chai, gossip and small change, night after night.'],
+  'night-steady-people-bada': ['The Group Chat Treasurer', 'Every tab settled by night. Nobody is left waiting.', 'Friends trust you with the split, and with good reason.'],
   'night-steady-brands-chhutta': ['The Midnight Snacker', 'Your stomach runs on IST, Instant Snack Time.', 'The night always ends with a little something.'],
-  'night-steady-brands-bada': ['The Night Bazaar Pro', 'The day ends, and your shopping gets serious.', 'Every big buy decided calmly, under the stars.'],
+  'night-steady-brands-bada': ['The Night-Shift Shopper', 'The day ends, and your shopping gets serious.', 'Every big buy decided calmly, under the stars.'],
   'night-bursty-people-chhutta': ['The Fifty-Fifty Friend', 'Big night out? You’ve already sent your half.', 'Quick to split, so every night ends on a high.'],
   'night-bursty-people-bada': ['The Wedding Season Banker', 'Wedding season, late nights, and you keep it going.', 'When the drums start, you’re the one who pays the band.'],
   'night-bursty-brands-chhutta': ['The Moonlight Craver', 'Quiet for days, then one moonlit night of little treats.', 'Moonlight, one small order, and pure happiness.'],
@@ -924,7 +944,7 @@ const badgeNote = s => badgesOf(s).map(b => `${b.name}: ${b.line}`).join(' ');
 const CARDS = [
   {n: 1, slug: 'intro', name: 'Intro', draw(c, s) {
     const night = typeOf(s).clock === 'night', ink = night ? K.doodh : K.neel;
-    const head = owner ? `${owner}’s ${spanOf(s, true)} kharcha kundli is ready` : `Your ${spanOf(s)} kharcha kundli is ready`;
+    const head = owner ? FUN.head1Named(owner, spanOf(s, true)) : FUN.head1(spanOf(s));
     base(c, K.neel, K.haldi, K.haldi, K.doodh);
     text(c, head, {x: 540, y: 312, y2: 254, f: F.M8, size: 63, min: owner ? 54 : 48, lines: 2, wmax: 54, wmin: 44, step: 58, balance: true, color: K.haldi, align: 'center'}); // 2 lines for a long name or a part-year period
     // The arch: haldi to genda for a day type, a starry raat sky for a night type.
@@ -962,7 +982,7 @@ const CARDS = [
     // to the right, the front one at (600, 1190). Chhutta: a heap of 9 coins in the same box (genda, since haldi coins vanish
     // on card 2's haldi ground), with the original kicker,
     // since the ledger hooks talk about bahi-khatas.
-    let hook = 'Your thumb deserves a bonus.', left = 600;
+    let hook = FUN.chhutta, left = 600;
     if (typeOf(s).ticket === 'chhutta') {
       c.strokeStyle = K.sindoor; c.lineWidth = 4;
       for (const [n, y] of [[4, 1520], [3, 1466], [2, 1412]]) for (let i = 0; i < n; i++) { c.fillStyle = K.genda; c.beginPath(); c.arc(760 + 62 * (i - (n - 1) / 2), y, 30, 0, 2 * Math.PI); c.fill(); c.stroke(); }
@@ -987,14 +1007,14 @@ const CARDS = [
     const word = t.kind === 'food' || t.kind === 'quick' ? ['order', 'orders'] : t.kind === 'ride' && shown ? ['ride', 'rides'] : ['payment', 'payments']; // a hidden ride's label already says "ride"
     const count = plural(t.count, ...word);
     base(c, K.sindoor, K.haldi, K.haldi, K.doodh);
-    lead(c, 'Your #1 spot', K.doodh);
-    text(c, cut(name), {x: 96, y: 540, y2: 470, f: F.Y, size: 216, min: 144, lines: 2, wmax: 144, wmin: 96, color: K.doodh});
+    lead(c, person ? FUN.lead3Person : FUN.lead3, K.doodh);
+    text(c, cut(name), {x: 96, y: 540, y2: 450, f: F.Y, size: 216, min: 144, lines: 2, wmax: 120, wmin: 96, color: K.doodh}); // D12: 2-line names clear the count
     text(c, count, {x: 96, y: 720, f: F.Y, size: 108, min: 72, color: K.doodh});
     // A person's name never sits next to ₹, and a conversion would give the ₹ away, so the fallback is a count and two glasses.
     if (person) {
       quip(c, 'That’s a lot of cutting chai together.', 800, K.doodh);
       glyph3(c, ICON3.person);
-      return `Your #1 spot: ${mid}. ${plural(t.count, 'payment', 'payments')}. That’s a lot of cutting chai together.`;
+      return `${FUN.lead3Person}: ${mid}. ${plural(t.count, 'payment', 'payments')}. That’s a lot of cutting chai together.`;
     }
     text(c, `${inr(t.amt)} in all`, {x: 96, y: 800, f: F.M5, size: 54, min: 42, color: K.doodh});
     if (units >= 2) {
@@ -1003,18 +1023,18 @@ const CARDS = [
       text(c, unit, {x: 384, y: 1200, f: F.M8, size: 54, lines: 2, step: 63, balance: true, width: 600, color: K.doodh});
       text(c, basis, {x: 96, y: 1300, f: F.M5, size: 42, color: K.doodh});
     }
-    return `Your #1 spot: ${count} to ${mid}. ${units >= 2 ? kicker(inr(t.amt), num(units)) : inr(t.amt) + ' in all.'}`;
+    return `${FUN.lead3} ${mid}. ${count}. ${units >= 2 ? kicker(inr(t.amt), num(units)) : inr(t.amt) + ' in all.'}`;
   }},
   {n: 4, slug: 'loyal', name: 'Most loyal', when: s => s.topPerson && s.topPerson.count >= 3, draw(c, s) {
     const p = s.topPerson, name = nice(p.name), per = Math.ceil(p.count / 154), dots = Math.ceil(p.count / per);
     base(c, K.mor, K.haldi, K.haldi, K.doodh);
-    lead(c, 'Your most loyal relationship', K.doodh);
+    lead(c, FUN.lead4, K.doodh);
     text(c, name, {x: 96, y: 540, f: F.Y, size: 216, min: 108, color: K.haldi});
     text(c, `${plural(p.count, 'payment', 'payments')} ${partYear(s) ? 'in ' + spanOf(s) : 'this year'}`, {x: 96, y: 650, f: F.M8, size: 54, min: 42, color: K.doodh});
     c.fillStyle = K.haldi;
     for (let i = 0; i < dots; i++) dot(c, 116 + 848 / 13 * (i % 14), 740 + 63 * Math.floor(i / 14), 20); // outer edges on 96 and 984
     text(c, per === 1 ? 'Each dot is one payment' : `Each dot is ${per} payments`, {x: 96, y: Math.max(900, 740 + 63 * Math.floor((dots - 1) / 14) + 90), f: F.M5, size: 42, color: K.doodh});
-    return `Your most loyal relationship is with ${name}. ${plural(p.count, 'payment', 'payments')}. You two have a whole routine.`;
+    return `${FUN.lead4}: ${name}. ${plural(p.count, 'payment', 'payments')}. You two have a whole routine.`;
   }},
   {n: 5, slug: 'peak-hour', name: 'Peak hour', when: s => s.peakHour != null, draw(c, s) {
     const h = s.peakHour, v = s.hourly, max = Math.max(...v) || 1, night = typeOf(s).clock === 'night', ink = night ? K.doodh : K.chai;
@@ -1046,7 +1066,7 @@ const CARDS = [
     base(c, K.raat, K.neel, K.haldi, K.doodh);
     moon(c, phase, K.raat);
     text(c, 'After 10 PM', {x: 96, y: 312, f: F.M8, size: 63, min: 48, width: 640, color: K.doodh});
-    text(c, inr(l.amt), {x: 96, y: 640, f: F.Y, size: 288, min: 108, rupee: true, color: K.haldi});
+    text(c, inr(l.amt), {x: 96, y: 640, f: F.Y, size: 220, min: 108, rupee: true, color: K.haldi});
     text(c, `on ${plural(l.count, 'late-night order', 'late-night orders')}`, {x: 96, y: 764, f: F.M8, size: 63, min: 48, color: K.doodh});
     if (split) for (const [label, amt, y] of [['Food delivery', l.food || 0, 924], ['Quick commerce', l.quick || 0, 1084]]) {
       text(c, label, {x: 96, y, f: F.M8, size: 54, color: K.doodh});
@@ -1090,7 +1110,7 @@ const CARDS = [
     text(c, cut(name), {x: 184, y: 660, y2: 590, f: F.Y, size: 180, min: 120, lines: 2, wmax: 112, wmin: 84, width: 712, color: K.chai});
     c.strokeStyle = K.chai2; c.lineWidth = 4; c.setLineDash([16, 12]); c.beginPath(); c.moveTo(184, 760); c.lineTo(896, 760); c.stroke(); c.setLineDash([]);
     text(c, 'Amount', {x: 184, y: 850, f: F.M5, size: 42, color: K.chai2});
-    text(c, inr(b.amount), {x: 184, y: 1040, f: F.Y, size: 216, min: 108, width: 712, rupee: true, color: K.chai});
+    text(c, inr(b.amount), {x: 184, y: 1040, f: F.Y, size: 176, min: 108, width: 712, rupee: true, color: K.chai});
     if (b.date) text(c, day(b.date), {x: 184, y: 1130, f: F.M8, size: 54, width: 712, color: K.chai});
     text(c, `1 of ${plural(s.count, 'payment', 'payments')}`, {x: 184, y: 1300, f: F.M5, size: 42, width: 400, color: K.chai2});
     c.save(); c.translate(760, 1310); c.rotate(-12 * Math.PI / 180); c.strokeStyle = K.rani;
@@ -1109,7 +1129,7 @@ const CARDS = [
     const [phrase, mname] = match.split(': '), flip = {...ty, clock: ty.clock === 'day' ? 'night' : 'day'};
     flip.code = `${flip.clock}-${ty.rhythm}-${ty.circle}-${ty.ticket}`;
     base(c, K.genda, K.rani, K.rani, K.chai);
-    lead(c, 'Your kharcha kundli says you’re', K.chai, true);
+    lead(c, FUN.lead9, K.chai, true);
     c.globalAlpha = P(0, 200); c.fillStyle = K.doodh; c.fillRect(300, 376, 480, 480); c.globalAlpha = 1;
     c.strokeStyle = theme[0]; c.lineWidth = 8; c.lineJoin = 'round';
     c.setLineDash([1920, 1920]); c.lineDashOffset = 1920 * (1 - P(0, 400)); c.strokeRect(300, 376, 480, 480);
@@ -1142,7 +1162,7 @@ const CARDS = [
     text(c, phrase, {x: 320, y: 1400, f: F.M5, size: 42, min: 36, width: 610, color: K.chai2});
     text(c, mname, {x: 320, y: 1482, f: F.Y, size: 72, min: 36, width: 610, color: K.chai}); // D8 says 48; the two longest names need ~40
     text(c, 'Know one? Tag them.', {x: 984, y: 1626, f: F.M8, size: 42, min: 32, width: 500, color: K.chai, align: 'right'});
-    return `Your kharcha kundli says you’re ${name}${mod ? ', ' + mod : ''}. ${traits}. ${this.note(s)} ${match}. Know one? Tag them.`;
+    return `${FUN.lead9} ${name}${mod ? ', ' + mod : ''}. ${traits}. ${this.note(s)} ${match}. Know one? Tag them.`;
   }, note(s) {
     const code = TYPES[typeOf(s).code] ? typeOf(s).code : 'day-steady-brands-bada', [, r1, r2] = TYPES[code];
     return `${r1} ${r2} ${BADGE[s.flavor] ? '1 of 16 spending types, in 1 of 7 flavours.' : '1 of 16 spending types.'} ${MATCH[code][1]}${badgesOf(s).length ? ' Badges: ' + badgeNote(s) : ''}`;
@@ -1150,7 +1170,7 @@ const CARDS = [
   {n: 10, slug: 'kundli', name: 'Kundli summary grid', draw(c, s) {
     // The year as one South Indian chart (design.md D8). No ₹ and no person's name, by construction; the owner name is the user's own.
     const pname = typeName(s), period = s.firstDate && s.lastDate ? range(s.firstDate, s.lastDate) : '', accent = theme[0];
-    const head = owner ? `${owner}’s ${spanOf(s, true)} kharcha kundli` : `Your ${spanOf(s)} kharcha kundli`; // the one you own: lowercase, as on card 1
+    const head = owner ? FUN.head10Named(owner, spanOf(s, true)) : FUN.head10(spanOf(s));
     const G = 420, R = 220, r1 = G + R, r2 = G + 2 * R, r3 = G + 3 * R, G1 = G + 4 * R;
     base(c, K.haldi, K.sindoor, K.sindoor, K.chai);
     text(c, head, {x: 540, y: 312, y2: 254, f: F.M8, size: 63, min: owner ? 54 : 48, lines: 2, wmax: 54, wmin: 44, step: 58, balance: true, color: K.chai, align: 'center'}); // 2 lines for a long name or a part-year period
@@ -1170,7 +1190,7 @@ const CARDS = [
     });
     // The centre house: the rangoli and the type's name (card 9 already shows the emblems).
     rangoli(c, 540, 770, 120, s);
-    text(c, pname, {x: 540, y: 966, y2: 966, f: F.Y, size: 60, min: 44, lines: 2, wmax: 52, wmin: 40, k: 1.05, width: 404, color: K.chai, align: 'center'});
+    text(c, pname, {x: 540, y: 966, y2: 966, f: F.Y, size: 52, min: 52, lines: 2, wmax: 52, wmin: 40, k: 1.05, width: 404, color: K.chai, align: 'center'});
     // A house whose card was gated out, or whose value is null, holds a marigold instead.
     const house = (x0, x1, y0, value, label) => {
       const x = (x0 + x1) / 2, width = x1 - x0 - 32;
@@ -1549,6 +1569,16 @@ const dlg = $('#viewer'), story = $('#story'), end = $('#end'), cv = $('#cv'), b
 const V = {s: null, owner: '', cards: [], i: 0, blob: null, tok: 0, revealed: false, guessed: false, anim: null, raf: 0, flipPending: false, files: null};
 const pngs = n => Array.from({length: n}, (_, i) => new File([''], `card${i}.png`, {type: 'image/png'}));
 const canShareFiles = (() => { try { return !!navigator.canShare?.({files: pngs(1)}); } catch { return false; } })();
+// Shares send the image only, on every platform (CLAUDE.md Decisions; WebKit 251500 drops images sent with text, and WhatsApp
+// on Android is untested). The caption goes to the clipboard instead. ?demo&cap=1 adds the caption as shared text, for a
+// real-phone test only, and only while the sample deck is on screen: never for a statement someone loaded afterwards.
+const capTest = () => { const q = new URLSearchParams(location.search); return q.has('demo') && q.get('cap') === '1'
+  && [typeof SAMPLE_STATS !== 'undefined' && SAMPLE_STATS, typeof SAMPLE_STATS_ALT !== 'undefined' && SAMPLE_STATS_ALT].includes(V.s); };
+function sharePayload(files, text) {
+  const d = {files, text};
+  try { if (!capTest() || !navigator.canShare?.(d)) delete d.text; } catch { delete d.text; }
+  return d;
+}
 // "Share all cards" (phones): only where the share sheet takes several images at once; elsewhere people share card by card.
 const canShareMany = (() => { try { return !!navigator.canShare?.({files: pngs(2)}); } catch { return false; } })();
 $('#share-all').hidden = !canShareMany;
@@ -1560,12 +1590,16 @@ function setPaused(p) {
     const t = b.querySelector('span'); if (t) t.textContent = p ? 'Play' : 'Pause';
   }
 }
+// The phone bar's measured height (the hint may wrap, the switch row is always kept) feeds --bar, which sizes the card.
+// It's the same on every card, so the card never changes size; desktop hides the bar and sizes the card its own way.
+function fitBar() { const h = $('.bar').offsetHeight; if (h) story.style.setProperty('--bar', h + 'px'); }
+addEventListener('resize', () => { if (!story.hidden) fitBar(); });
 function openViewer(s, start = 0, who = V.owner) {
   V.s = s; V.owner = who; V.cards = [...cardsFor(s), SLOT11]; V.revealed = V.guessed = false;
   setPaused(reduce.matches);
   story.hidden = false; end.hidden = true;
   if (!dlg.open) { dlg.showModal(); dlg.focus(); }
-  show(start);
+  show(start); fitBar();
   $('#hint').hidden = start !== 0;
 }
 function show(i) {
@@ -1582,7 +1616,7 @@ function show(i) {
   // the forecast hint: 1.5 s after card 10 first shows, while sealed, once per session
   if (card.n === 10 && !forecastUnlocked) setTimeout(() => { if (!forecastUnlocked && V.s) hint('Share or download any card to unlock your 2027 forecast.'); }, 1500);
   const sw = card.n === 3 || card.n === 8 || !!(card.n === 1 && V.s.first?.name && V.s.first.person);
-  dlg.classList.toggle('named', sw); $$('.name-sw').forEach(b => { b.hidden = !sw; b.setAttribute('aria-checked', sw && nameShown(card.n, V.s)); });
+  dlg.classList.add('named'); /* every phone card keeps the switch's row, so the card never resizes (design.md D12) */ $$('.name-sw').forEach(b => { b.hidden = !sw; b.setAttribute('aria-checked', sw && nameShown(card.n, V.s)); });
   bars.replaceChildren(...V.cards.map((k, n) => {
     const seg = document.createElement('span');
     seg.className = (n < i ? 'done' : n === i ? 'now' : '') + (k === SLOT11 && !forecastUnlocked ? ' sealed' : '');
@@ -1651,9 +1685,8 @@ function guessOptions(n) {
   for (let i = 2; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [opts[i], opts[j]] = [opts[j], opts[i]]; }
   return {real, opts};
 }
-const REACT = {right: ['Spot on. You know your own thumb well.', 'Correct. Your wallet keeps no secrets from you.'],
-  low: ['More than you thought. Your thumb’s been busy.', 'Higher than your guess, and every scan counted.'],
-  high: ['Fewer than you guessed. A calmer year than it felt.', 'Lower than your guess. Your wallet says thanks.'], skip: ['Here it is, no guessing needed.']};
+const REACT = {right: ['Spot on. You can read your own kundli.'], low: ['Higher than you guessed. Rahu hid a few from you.'],
+  high: ['Fewer than you guessed. Calmer stars than you thought.'], skip: ['Here it is, no guessing needed.']}; // copy.md G16
 // The canvas shows card 2 without its count; the exported image was already captured from the normal card in show().
 function guess(card) {
   const {real, opts} = guessOptions(V.s.count), box = $('#guess-opts');
@@ -1713,8 +1746,10 @@ function showToast(item) {
   clearTimeout(Q.t); Q.cur = item;
   $('#toast-text').textContent = item.msg; b.hidden = !item.label; b.textContent = item.label || '';
   el.classList.add('on');
-  Q.t = setTimeout(hideToast, item.label ? 6000 : 3500);
+  armToast();
 }
+// The timer never runs while the page is hidden (another app, or the phone's lock); coming back restarts it in full.
+function armToast() { clearTimeout(Q.t); if (Q.cur && !document.hidden) Q.t = setTimeout(hideToast, Q.cur.label ? 6000 : 3500); }
 // 150 ms fade, then a 300 ms gap before the next one.
 function hideToast() {
   clearTimeout(Q.t); $('#toast').classList.remove('on');
@@ -1725,16 +1760,24 @@ $('#toast').addEventListener('click', () => { const act = Q.cur?.act; hideToast(
 // Phones: inside the card stage, below the footer. Desktop: under the rail's Share link. End screen: the bottom of the dialog.
 function placeToast() { const el = $('#toast'); if (!end.hidden) $('.end-acts').prepend(el); else if (desk.matches) $('.rail .name-sw').after(el); else stage.append(el); }
 desk.addEventListener('change', placeToast);
-// copy.md "Share caption": shares send the image only (iOS drops images sent with text, WebKit 251500), so the caption
-// goes to the clipboard in the same tap. If the clipboard refuses, a button offers it again; failing that, the toast shows it.
-const caption = (card, s) => card.n === 10 ? `My ${spanOf(s)} kundli, with a rangoli nobody else has. Draw yours: kharchakundli.in #KharchaKundli`
-  : card === SLOT11 && forecastUnlocked ? 'My 2027 Kharcha Forecast is in. Get yours: kharchakundli.in #KharchaKundli'
-  : `My ${spanOf(s)} Kharcha Kundli is here. What’s yours? kharchakundli.in #KharchaKundli`;
+// copy.md "Share caption": every share and download also copies the caption (Instagram ignores shared text, and WebKit
+// shares the image only). If the clipboard refuses, a button offers it again; failing that, the toast shows it.
+const caption = (card, s) => card.n === 10 ? FUN.caption10(spanOf(s))
+  : card === SLOT11 && forecastUnlocked ? FUN.captionForecast : FUN.caption(spanOf(s));
+// Copies in the tap (the clipboard needs the gesture) and resolves to whether it worked; captionToast says so afterwards.
 function copyCaption(text) {
-  const copied = () => toast(3, 'Caption copied, paste it in your post.');
-  const again = () => toast(3, 'Your post caption is ready.', 'Copy caption', () => navigator.clipboard.writeText(text).then(copied, () => toast(3, text)));
-  try { navigator.clipboard.writeText(text).then(copied, again); } catch { again(); }
+  try { return navigator.clipboard.writeText(text).then(() => true, () => false); } catch { return Promise.resolve(false); }
 }
+function captionToast(ok, text) {
+  const copied = () => toast(3, 'Caption copied. Paste it in your chat or story.');
+  if (ok) return copied();
+  toast(3, 'Your caption with the link is ready.', 'Copy caption', () => navigator.clipboard.writeText(text).then(copied, () => toast(3, text)));
+}
+const copyAndSay = text => copyCaption(text).then(ok => captionToast(ok, text));
+// Let the caption write land before the share sheet opens: a write still pending when the sheet takes focus can be refused
+// (the suspected cause of Share all's empty paste on iPhone; unconfirmed). Capped at 300 ms so a stuck clipboard never
+// blocks the share, and short enough that the tap still counts for navigator.share.
+const settled = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 function showEnd() {
   const s = V.s, fig = $('#end-fig'), wasIn = story.contains(document.activeElement);
   fig.textContent = inr(s.impulse);
@@ -1765,18 +1808,21 @@ async function renderAll() {
 }
 function prepareAll() { if (!canShareMany) return; V.files = null; const s = V.s; renderAll().then(f => { if (V.s === s) V.files = f; }); }
 async function shareAll() {
-  copyCaption(caption(V.cards[0], V.s));
+  const text = caption(V.cards[0], V.s), copying = copyCaption(text);
   const files = V.files || await renderAll();
   if (!files) return;
-  try { await navigator.share({files}); unlock(); } catch (e) { if (e.name !== 'AbortError') toast(1, 'Your phone can’t share them all at once.', 'Save all', saveAll); }
+  await settled(copying, 300);
+  try { await navigator.share(sharePayload(files, text)); unlock(); } catch (e) { if (e.name !== 'AbortError') toast(1, 'Your phone can’t share them all at once.', 'Save all', saveAll); }
+  copying.then(ok => captionToast(ok, text)); // after the share sheet closes, so it isn't hidden under it
 }
 async function shareCard() {
   stopAnim(); setPaused(true);
-  const card = V.cards[V.i];
-  copyCaption(caption(card, V.s));
+  const card = V.cards[V.i], text = caption(card, V.s), copying = copyCaption(text);
   const file = new File([await cardBlob(card)], fileName(V.s, card), {type: 'image/png'});
-  try { await navigator.share({files: [file]}); unlock(); }
+  await settled(copying, 300);
+  try { await navigator.share(sharePayload([file], text)); unlock(); }
   catch (e) { if (e.name !== 'AbortError') { download(file, file.name); toast(1, 'Couldn’t share. Saved the image instead.'); unlock(); } }
+  copying.then(ok => captionToast(ok, text)); // after the share sheet closes, so it isn't hidden under it
 }
 // Download path is separate from Web Share: desktop makes it the main action.
 function download(blob, name) {
@@ -1788,14 +1834,14 @@ function download(blob, name) {
 async function saveCard() {
   stopAnim(); setPaused(true);
   const card = V.cards[V.i];
-  copyCaption(caption(card, V.s));
+  copyAndSay(caption(card, V.s));
   download(await cardBlob(card), fileName(V.s, card));
   unlock();
 }
 let saving = false;
 async function saveAll() {
   if (saving) return;
-  saving = true; stopAnim(); setPaused(true); copyCaption(caption(V.cards[0], V.s)); unlock();
+  saving = true; stopAnim(); setPaused(true); copyAndSay(caption(V.cards[0], V.s)); unlock();
   const labels = $$('.all-label'), say = t => labels.forEach(l => { l.textContent = t; }), n = V.cards.length;
   const off = document.createElement('canvas'); off.width = 1080; off.height = 1920;
   $('#all-note').hidden = false;
@@ -1846,7 +1892,7 @@ dlg.addEventListener('keydown', e => {
   if (go != null) { e.preventDefault(); show(go); }
   else if (e.key === ' ' && (e.target === dlg || e.target.matches('.tap, .navb'))) { e.preventDefault(); ACTS.pause(); }
 });
-document.addEventListener('visibilitychange', () => dlg.classList.toggle('away', document.hidden));
+document.addEventListener('visibilitychange', () => { dlg.classList.toggle('away', document.hidden); if (Q.cur && $('#toast').classList.contains('on')) armToast(); });
 dlg.addEventListener('close', () => {
   stopAnim(); clearToasts();
   V.s = null; V.files = null; endGuess(); dlg.classList.remove('named');
